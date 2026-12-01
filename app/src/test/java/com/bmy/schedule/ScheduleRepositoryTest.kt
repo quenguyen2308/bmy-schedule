@@ -56,4 +56,26 @@ class ScheduleRepositoryTest {
         assertTrue(reloaded.state.value.schedules.any { it.title == "Livestream giao lưu" && it.done })
         assertTrue(reloaded.state.value.schedules.any { it.title == noteToPin.title && it.day == 10 })
     }
+
+    @Test
+    fun repository_supportsCategoryCrudAndPersistence() {
+        val file = tempFolder.newFile("test_categories.json").apply { delete() }
+        val repo = ScheduleRepository(file)
+
+        val initialCount = repo.state.value.categories.size
+        repo.addCategory("Quảng cáo", "🛍️", "indigo", isSpecial = false)
+        assertEquals(initialCount + 1, repo.state.value.categories.size)
+
+        val created = repo.state.value.categories.last()
+        repo.updateCategory(created.copy(label = "Đại ngôn", emoji = "👑", isSpecial = true))
+        val updated = repo.state.value.categories.first { it.id == created.id }
+        assertEquals("Đại ngôn", updated.label)
+        assertTrue(updated.isSpecial)
+
+        val reloaded = ScheduleRepository(file)
+        assertTrue(reloaded.state.value.categories.any { it.id == created.id && it.label == "Đại ngôn" })
+
+        reloaded.deleteCategory(created.id)
+        assertEquals(initialCount, reloaded.state.value.categories.size)
+    }
 }

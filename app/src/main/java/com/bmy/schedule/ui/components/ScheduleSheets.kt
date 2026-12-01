@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,10 +25,14 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -43,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.bmy.schedule.data.ScheduleTextImporter
+import com.bmy.schedule.model.CategoryColorStyle
 import com.bmy.schedule.model.ScheduleCategory
 import com.bmy.schedule.model.ScheduleItem
 import com.bmy.schedule.model.ThemePreset
@@ -70,8 +79,10 @@ import java.time.format.DateTimeFormatter
 fun AddEditScheduleBottomSheet(
     currentMonth: YearMonth,
     selectedDay: Int,
+    categories: List<ScheduleCategory>,
     editingItem: ScheduleItem?,
     themePreset: ThemePreset,
+    onOpenCategoryManager: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (
         title: String,
@@ -99,8 +110,12 @@ fun AddEditScheduleBottomSheet(
     var pickedDate by remember(initialDate) { mutableStateOf(initialDate) }
     var showDatePicker by remember { mutableStateOf(false) }
     var isUndated by remember(editingItem) { mutableStateOf(false) }
-    var selectedCategory by remember(editingItem) {
-        mutableStateOf(editingItem?.category ?: ScheduleCategory.BROADCAST)
+    var selectedCategory by remember(editingItem, categories) {
+        mutableStateOf(
+            editingItem?.let { item -> categories.firstOrNull { it.id == item.category.id } ?: item.category }
+                ?: categories.firstOrNull()
+                ?: ScheduleCategory.BROADCAST
+        )
     }
     var noteText by remember(editingItem) { mutableStateOf(editingItem?.note.orEmpty()) }
 
@@ -239,15 +254,31 @@ fun AddEditScheduleBottomSheet(
             }
 
             Column {
-                Text(
-                    text = "Phân loại hoạt động",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Slate500
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Phân loại hoạt động",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Slate500
+                    )
+                    Text(
+                        text = "⚙️ Quản lý danh mục",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = themePreset.softPillText,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onOpenCategoryManager)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
                 Spacer(modifier = Modifier.height(8.dp))
 
-                val rows = ScheduleCategory.entries.chunked(3)
+                val rows = categories.chunked(3)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     rows.forEach { rowItems ->
                         Row(
@@ -255,7 +286,7 @@ fun AddEditScheduleBottomSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             rowItems.forEach { cat ->
-                                val active = cat == selectedCategory
+                                val active = cat.id == selectedCategory.id
                                 Surface(
                                     onClick = { selectedCategory = cat },
                                     shape = RoundedCornerShape(14.dp),
@@ -279,6 +310,9 @@ fun AddEditScheduleBottomSheet(
                                         )
                                     }
                                 }
+                            }
+                            repeat(3 - rowItems.size) {
+                                Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }
@@ -619,15 +653,17 @@ fun ThemePresetBottomSheet(
 @Composable
 fun ImportScheduleBottomSheet(
     currentMonth: YearMonth,
+    categories: List<ScheduleCategory>,
     themePreset: ThemePreset,
     onDismiss: () -> Unit,
     onImport: (String, YearMonth) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val clipboard = LocalClipboardManager.current
     var rawText by remember { mutableStateOf("") }
     var targetMonth by remember(currentMonth) { mutableStateOf(currentMonth) }
-    val preview = remember(rawText, targetMonth) {
-        ScheduleTextImporter.parse(rawText, targetMonth)
+    val preview = remember(rawText, targetMonth, categories) {
+        ScheduleTextImporter.parse(rawText, targetMonth, categories)
     }
 
     ModalBottomSheet(
@@ -657,19 +693,46 @@ fun ImportScheduleBottomSheet(
                     color = Slate800
                 )
 
-                Surface(
-                    onClick = { rawText = ScheduleTextImporter.sampleTemplate },
-                    shape = RoundedCornerShape(50),
-                    color = themePreset.softPillBg,
-                    border = BorderStroke(1.dp, themePreset.softPillBorder)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = "📋 Dán mẫu",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = themePreset.softPillText,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
+                    if (rawText.isNotEmpty()) {
+                        Surface(
+                            onClick = { rawText = "" },
+                            shape = RoundedCornerShape(50),
+                            color = Slate100,
+                            border = BorderStroke(1.dp, Slate200)
+                        ) {
+                            Text(
+                                text = "✕ Xoá",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Slate600,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = {
+                            val clipText = runCatching { clipboard.getText()?.text }.getOrNull()
+                            if (!clipText.isNullOrBlank()) {
+                                rawText = clipText
+                            }
+                        },
+                        shape = RoundedCornerShape(50),
+                        color = themePreset.softPillBg,
+                        border = BorderStroke(1.dp, themePreset.softPillBorder)
+                    ) {
+                        Text(
+                            text = "📋 Dán",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = themePreset.softPillText,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
                 }
             }
 
@@ -745,6 +808,18 @@ fun ImportScheduleBottomSheet(
                         color = Slate400
                     )
                 },
+                trailingIcon = if (rawText.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { rawText = "" }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Xoá toàn bộ",
+                                tint = Slate500,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                } else null,
                 minLines = 6,
                 maxLines = 10,
                 shape = RoundedCornerShape(16.dp),
@@ -822,6 +897,340 @@ fun ImportScheduleBottomSheet(
                     fontWeight = FontWeight.ExtraBold,
                     color = if (totalParsed > 0) Color.White else Slate500
                 )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ManageCategoriesBottomSheet(
+    categories: List<ScheduleCategory>,
+    themePreset: ThemePreset,
+    onAddCategory: (label: String, emoji: String, colorStyleId: String, isSpecial: Boolean) -> Unit,
+    onUpdateCategory: (ScheduleCategory) -> Unit,
+    onDeleteCategory: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var editingCategory by remember { mutableStateOf<ScheduleCategory?>(null) }
+    var isFormVisible by remember { mutableStateOf(false) }
+
+    var labelInput by remember { mutableStateOf("") }
+    var emojiInput by remember { mutableStateOf("⭐") }
+    var selectedColorId by remember { mutableStateOf(CategoryColorStyle.PINK.id) }
+    var isSpecialInput by remember { mutableStateOf(false) }
+
+    val quickEmojis = remember {
+        listOf("🎤", "📺", "🎬", "📸", "🎂", "💌", "⭐", "🎀", "✈️", "🏆", "🎵", "🛍️", "🍍", "📌")
+    }
+
+    fun startAdd() {
+        editingCategory = null
+        labelInput = ""
+        emojiInput = "⭐"
+        selectedColorId = CategoryColorStyle.PINK.id
+        isSpecialInput = false
+        isFormVisible = true
+    }
+
+    fun startEdit(cat: ScheduleCategory) {
+        editingCategory = cat
+        labelInput = cat.label
+        emojiInput = cat.emoji
+        selectedColorId = cat.colorStyleId
+        isSpecialInput = cat.isSpecial
+        isFormVisible = true
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "⚙️ Quản lý danh mục",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Slate800
+                )
+
+                if (!isFormVisible) {
+                    Surface(
+                        onClick = { startAdd() },
+                        shape = RoundedCornerShape(50),
+                        color = themePreset.softPillBg,
+                        border = BorderStroke(1.dp, themePreset.softPillBorder)
+                    ) {
+                        Text(
+                            text = "+ Thêm mới",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = themePreset.softPillText,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            if (isFormVisible) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Slate50,
+                    border = BorderStroke(1.dp, Slate200),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = if (editingCategory == null) "✨ Thêm danh mục mới" else "✏️ Sửa danh mục",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Slate800
+                        )
+
+                        OutlinedTextField(
+                            value = labelInput,
+                            onValueChange = { labelInput = it },
+                            placeholder = { Text("VD: Quảng cáo, Họp fan...", fontSize = 13.sp) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = themePreset.activeDayColor,
+                                unfocusedBorderColor = Slate200,
+                                focusedContainerColor = Color.White,
+                                unfocusedContainerColor = Color.White
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Text(
+                            text = "Chọn icon",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Slate500
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(quickEmojis) { em ->
+                                val active = emojiInput == em
+                                Surface(
+                                    onClick = { emojiInput = em },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (active) themePreset.softPillBg else Color.White,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (active) themePreset.activeDayColor else Slate200
+                                    ),
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(text = em, fontSize = 17.sp)
+                                    }
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = "Chọn màu sắc",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Slate500
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(CategoryColorStyle.entries) { style ->
+                                val active = selectedColorId == style.id
+                                Surface(
+                                    onClick = { selectedColorId = style.id },
+                                    shape = CircleShape,
+                                    color = style.barColor,
+                                    border = if (active) BorderStroke(3.dp, Slate800) else null,
+                                    modifier = Modifier.size(30.dp)
+                                ) {}
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { isSpecialInput = !isSpecialInput }
+                        ) {
+                            Checkbox(
+                                checked = isSpecialInput,
+                                onCheckedChange = { isSpecialInput = it },
+                                colors = CheckboxDefaults.colors(checkedColor = themePreset.activeDayColor)
+                            )
+                            Text(
+                                text = "Sự kiện đặc biệt (hiện 👑 trên lịch)",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Slate600
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                onClick = { isFormVisible = false },
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color.White,
+                                border = BorderStroke(1.dp, Slate200),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Huỷ",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Slate600
+                                    )
+                                }
+                            }
+
+                            val canSaveCat = labelInput.isNotBlank()
+                            Box(
+                                modifier = Modifier
+                                    .weight(1.4f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (canSaveCat) {
+                                            Brush.horizontalGradient(themePreset.fabGradient)
+                                        } else {
+                                            Brush.horizontalGradient(listOf(Slate200, Slate200))
+                                        }
+                                    )
+                                    .clickable(enabled = canSaveCat) {
+                                        val target = editingCategory
+                                        if (target == null) {
+                                            onAddCategory(labelInput, emojiInput, selectedColorId, isSpecialInput)
+                                        } else {
+                                            onUpdateCategory(
+                                                target.copy(
+                                                    label = labelInput,
+                                                    emoji = emojiInput,
+                                                    colorStyleId = selectedColorId,
+                                                    isSpecial = isSpecialInput
+                                                )
+                                            )
+                                        }
+                                        isFormVisible = false
+                                    }
+                                    .padding(vertical = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (editingCategory == null) "Thêm danh mục" else "Lưu thay đổi",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (canSaveCat) Color.White else Slate500
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                categories.forEach { cat ->
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color.White,
+                        border = BorderStroke(1.dp, Slate100),
+                        shadowElevation = 1.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(5.dp)
+                                        .height(26.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(cat.barColor)
+                                )
+                                Text(text = cat.emoji, fontSize = 18.sp)
+                                Column {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = cat.label,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Slate800,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (cat.isSpecial) {
+                                            Text(text = "👑", fontSize = 11.sp)
+                                        }
+                                    }
+                                }
+                            }
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = { startEdit(cat) },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = "Sửa danh mục",
+                                        tint = Slate600,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                                if (categories.size > 1) {
+                                    IconButton(
+                                        onClick = { onDeleteCategory(cat.id) },
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DeleteOutline,
+                                            contentDescription = "Xoá danh mục",
+                                            tint = Slate400,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

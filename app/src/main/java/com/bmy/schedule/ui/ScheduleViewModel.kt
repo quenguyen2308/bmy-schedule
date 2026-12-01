@@ -32,6 +32,7 @@ data class ScheduleUiState(
     val currentMonth: YearMonth = YearMonth.of(2026, 12),
     val selectedDay: Int = 5,
     val selectedCategoryFilter: ScheduleCategory? = null,
+    val categories: List<ScheduleCategory> = ScheduleCategory.defaults(),
     val indicatorMode: CalendarIndicatorMode = CalendarIndicatorMode.STICKER_EMOJI,
     val themePreset: ThemePreset = ThemePreset.PEACH,
     val monthSchedules: List<ScheduleItem> = emptyList(),
@@ -43,6 +44,7 @@ data class ScheduleUiState(
     val editingItem: ScheduleItem? = null,
     val isThemeSheetOpen: Boolean = false,
     val isImportSheetOpen: Boolean = false,
+    val isCategorySheetOpen: Boolean = false,
     val isSyncing: Boolean = false
 )
 
@@ -55,6 +57,7 @@ private data class ViewControls(
     val editingItem: ScheduleItem? = null,
     val isThemeSheetOpen: Boolean = false,
     val isImportSheetOpen: Boolean = false,
+    val isCategorySheetOpen: Boolean = false,
     val isSyncing: Boolean = false
 )
 
@@ -67,10 +70,13 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
         repository.state,
         controls
     ) { store, ctrl ->
+        val activeFilter = ctrl.selectedCategoryFilter?.let { filter ->
+            store.categories.firstOrNull { it.id == filter.id }
+        }
         val monthItems = store.schedules.filter { item ->
             item.year == ctrl.currentMonth.year &&
                 item.month == ctrl.currentMonth.monthValue &&
-                (ctrl.selectedCategoryFilter == null || item.category == ctrl.selectedCategoryFilter)
+                (activeFilter == null || item.category.id == activeFilter.id)
         }.sortedWith(compareBy({ it.day }, { it.time }))
 
         val dayItems = monthItems.filter { it.day == ctrl.selectedDay }
@@ -78,7 +84,7 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
         val stickyNotes = store.stickyNotes.filter { note ->
             note.year == ctrl.currentMonth.year &&
                 note.month == ctrl.currentMonth.monthValue &&
-                (ctrl.selectedCategoryFilter == null || note.category == ctrl.selectedCategoryFilter)
+                (activeFilter == null || note.category.id == activeFilter.id)
         }
 
         val today = LocalDate.now()
@@ -106,7 +112,8 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
         ScheduleUiState(
             currentMonth = ctrl.currentMonth,
             selectedDay = ctrl.selectedDay.coerceIn(1, ctrl.currentMonth.lengthOfMonth()),
-            selectedCategoryFilter = ctrl.selectedCategoryFilter,
+            selectedCategoryFilter = activeFilter,
+            categories = store.categories,
             indicatorMode = ctrl.indicatorMode,
             themePreset = store.themePreset,
             monthSchedules = monthItems,
@@ -118,6 +125,7 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
             editingItem = ctrl.editingItem,
             isThemeSheetOpen = ctrl.isThemeSheetOpen,
             isImportSheetOpen = ctrl.isImportSheetOpen,
+            isCategorySheetOpen = ctrl.isCategorySheetOpen,
             isSyncing = ctrl.isSyncing
         )
     }.stateIn(
@@ -182,6 +190,29 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
         controls.update { it.copy(isImportSheetOpen = false) }
     }
 
+    fun openCategorySheet() {
+        controls.update { it.copy(isCategorySheetOpen = true) }
+    }
+
+    fun closeCategorySheet() {
+        controls.update { it.copy(isCategorySheetOpen = false) }
+    }
+
+    fun addCategory(label: String, emoji: String, colorStyleId: String, isSpecial: Boolean) {
+        repository.addCategory(label, emoji, colorStyleId, isSpecial)
+    }
+
+    fun updateCategory(updated: ScheduleCategory) {
+        repository.updateCategory(updated)
+    }
+
+    fun deleteCategory(categoryId: String) {
+        repository.deleteCategory(categoryId)
+        controls.update {
+            if (it.selectedCategoryFilter?.id == categoryId) it.copy(selectedCategoryFilter = null) else it
+        }
+    }
+
     fun silentSync(clipboardText: String? = null) {
         if (controls.value.isSyncing) return
         viewModelScope.launch {
@@ -200,7 +231,7 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun importMonthlyText(rawText: String, targetMonth: YearMonth) {
-        val parsed = ScheduleTextImporter.parse(rawText, targetMonth)
+        val parsed = ScheduleTextImporter.parse(rawText, targetMonth, uiState.value.categories)
         if (parsed.schedules.isEmpty() && parsed.stickyNotes.isEmpty()) return
 
         repository.importBatch(parsed.schedules, parsed.stickyNotes)

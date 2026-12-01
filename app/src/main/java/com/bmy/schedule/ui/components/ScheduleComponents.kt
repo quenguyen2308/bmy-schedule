@@ -92,10 +92,12 @@ import java.time.YearMonth
 @Composable
 fun BachLocHeaderBar(
     selectedCategory: ScheduleCategory?,
+    categories: List<ScheduleCategory>,
     themePreset: ThemePreset,
     onSelectCategory: (ScheduleCategory?) -> Unit,
     onOpenThemeSheet: () -> Unit,
-    onOpenImportSheet: () -> Unit
+    onOpenImportSheet: () -> Unit,
+    onOpenCategorySheet: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -217,15 +219,31 @@ fun BachLocHeaderBar(
                     onClick = { onSelectCategory(null) }
                 )
             }
-            items(ScheduleCategory.entries) { category ->
+            items(categories, key = { it.id }) { category ->
                 CategoryFilterChip(
                     emoji = category.emoji,
                     label = category.shortLabel,
-                    selected = selectedCategory == category,
+                    selected = selectedCategory?.id == category.id,
                     onClick = {
-                        onSelectCategory(if (selectedCategory == category) null else category)
+                        onSelectCategory(if (selectedCategory?.id == category.id) null else category)
                     }
                 )
+            }
+            item {
+                Surface(
+                    onClick = onOpenCategorySheet,
+                    shape = RoundedCornerShape(50),
+                    color = themePreset.softPillBg,
+                    border = BorderStroke(1.dp, themePreset.softPillBorder)
+                ) {
+                    Text(
+                        text = "⚙️ Danh mục",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = themePreset.softPillText,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
+                }
             }
         }
     }

@@ -69,87 +69,112 @@ enum class ThemePreset(
     }
 }
 
-enum class ScheduleCategory(
+enum class CategoryColorStyle(
     val id: String,
-    val label: String,
-    val shortLabel: String,
-    val emoji: String,
-    val isSpecial: Boolean,
+    val displayName: String,
     val barColor: Color,
     val pillBg: Color,
     val pillText: Color,
     val pillBorder: Color
 ) {
-    CONCERT(
-        id = "concert",
-        label = "Sự kiện / Fancon",
-        shortLabel = "Sự kiện",
-        emoji = "🎤",
-        isSpecial = true,
-        barColor = Color(0xFFEC4899),
-        pillBg = Color(0xFFFCE7F3),
-        pillText = Color(0xFFBE185D),
-        pillBorder = Color(0xFFFBCFE8)
-    ),
-    BROADCAST(
-        id = "broadcast",
-        label = "Phát sóng",
-        shortLabel = "Phát sóng",
-        emoji = "📺",
-        isSpecial = false,
-        barColor = Color(0xFFA855F7),
-        pillBg = Color(0xFFF3E8FF),
-        pillText = Color(0xFF7E22CE),
-        pillBorder = Color(0xFFE9D5FF)
-    ),
-    FILMING(
-        id = "filming",
-        label = "Quay phim / Show",
-        shortLabel = "Quay phim",
-        emoji = "🎬",
-        isSpecial = false,
-        barColor = Color(0xFFF59E0B),
-        pillBg = Color(0xFFFEF3C7),
-        pillText = Color(0xFFB45309),
-        pillBorder = Color(0xFFFDE68A)
-    ),
-    MAGAZINE(
-        id = "magazine",
-        label = "Tạp chí / Brand",
-        shortLabel = "Tạp chí",
-        emoji = "📸",
-        isSpecial = false,
-        barColor = Color(0xFF0EA5E9),
-        pillBg = Color(0xFFE0F2FE),
-        pillText = Color(0xFF0369A1),
-        pillBorder = Color(0xFFBAE6FD)
-    ),
-    BIRTHDAY(
-        id = "birthday",
-        label = "Kỷ niệm / Sinh nhật",
-        shortLabel = "Kỷ niệm",
-        emoji = "🎂",
-        isSpecial = true,
-        barColor = Color(0xFFF43F5E),
-        pillBg = Color(0xFFFFE4E6),
-        pillText = Color(0xFFBE123C),
-        pillBorder = Color(0xFFFECDD3)
-    ),
-    LIVE(
-        id = "live",
-        label = "Livestream",
-        shortLabel = "Livestream",
-        emoji = "💌",
-        isSpecial = false,
-        barColor = Color(0xFF10B981),
-        pillBg = Color(0xFFD1FAE5),
-        pillText = Color(0xFF047857),
-        pillBorder = Color(0xFFA7F3D0)
-    );
+    PINK("pink", "Hồng", Color(0xFFEC4899), Color(0xFFFCE7F3), Color(0xFFBE185D), Color(0xFFFBCFE8)),
+    PURPLE("purple", "Tím", Color(0xFFA855F7), Color(0xFFF3E8FF), Color(0xFF7E22CE), Color(0xFFE9D5FF)),
+    AMBER("amber", "Vàng cam", Color(0xFFF59E0B), Color(0xFFFEF3C7), Color(0xFFB45309), Color(0xFFFDE68A)),
+    SKY("sky", "Xanh dương", Color(0xFF0EA5E9), Color(0xFFE0F2FE), Color(0xFF0369A1), Color(0xFFBAE6FD)),
+    ROSE("rose", "Đỏ hồng", Color(0xFFF43F5E), Color(0xFFFFE4E6), Color(0xFFBE123C), Color(0xFFFECDD3)),
+    EMERALD("emerald", "Xanh lá", Color(0xFF10B981), Color(0xFFD1FAE5), Color(0xFF047857), Color(0xFFA7F3D0)),
+    INDIGO("indigo", "Chàm", Color(0xFF6366F1), Color(0xFFE0E7FF), Color(0xFF4338CA), Color(0xFFC7D2FE)),
+    TEAL("teal", "Ngọc", Color(0xFF14B8A6), Color(0xFFCCFBF1), Color(0xFF0F766E), Color(0xFF99F6E4));
 
     companion object {
-        fun fromId(id: String?): ScheduleCategory =
-            entries.firstOrNull { it.id == id } ?: BROADCAST
+        fun fromId(id: String?): CategoryColorStyle =
+            entries.firstOrNull { it.id == id } ?: PINK
+    }
+}
+
+data class ScheduleCategory(
+    val id: String,
+    val label: String,
+    val shortLabel: String,
+    val emoji: String,
+    val isSpecial: Boolean,
+    val colorStyleId: String = CategoryColorStyle.PINK.id
+) {
+    private val style: CategoryColorStyle
+        get() = CategoryColorStyle.fromId(colorStyleId)
+
+    val barColor: Color get() = style.barColor
+    val pillBg: Color get() = style.pillBg
+    val pillText: Color get() = style.pillText
+    val pillBorder: Color get() = style.pillBorder
+
+    companion object {
+        val CONCERT = ScheduleCategory(
+            id = "concert",
+            label = "Sự kiện / Fancon",
+            shortLabel = "Sự kiện",
+            emoji = "🎤",
+            isSpecial = true,
+            colorStyleId = CategoryColorStyle.PINK.id
+        )
+        val BROADCAST = ScheduleCategory(
+            id = "broadcast",
+            label = "Phát sóng",
+            shortLabel = "Phát sóng",
+            emoji = "📺",
+            isSpecial = false,
+            colorStyleId = CategoryColorStyle.PURPLE.id
+        )
+        val FILMING = ScheduleCategory(
+            id = "filming",
+            label = "Quay phim / Show",
+            shortLabel = "Quay phim",
+            emoji = "🎬",
+            isSpecial = false,
+            colorStyleId = CategoryColorStyle.AMBER.id
+        )
+        val MAGAZINE = ScheduleCategory(
+            id = "magazine",
+            label = "Tạp chí / Brand",
+            shortLabel = "Tạp chí",
+            emoji = "📸",
+            isSpecial = false,
+            colorStyleId = CategoryColorStyle.SKY.id
+        )
+        val BIRTHDAY = ScheduleCategory(
+            id = "birthday",
+            label = "Kỷ niệm / Sinh nhật",
+            shortLabel = "Kỷ niệm",
+            emoji = "🎂",
+            isSpecial = true,
+            colorStyleId = CategoryColorStyle.ROSE.id
+        )
+        val LIVE = ScheduleCategory(
+            id = "live",
+            label = "Livestream",
+            shortLabel = "Livestream",
+            emoji = "💌",
+            isSpecial = false,
+            colorStyleId = CategoryColorStyle.EMERALD.id
+        )
+
+        fun defaults(): List<ScheduleCategory> = listOf(
+            CONCERT,
+            BROADCAST,
+            FILMING,
+            MAGAZINE,
+            BIRTHDAY,
+            LIVE
+        )
+
+        fun fromId(
+            id: String?,
+            categories: List<ScheduleCategory> = defaults()
+        ): ScheduleCategory =
+            categories.firstOrNull { it.id == id }
+                ?: defaults().firstOrNull { it.id == id }
+                ?: categories.firstOrNull()
+                ?: BROADCAST
     }
 }
 

@@ -26,6 +26,7 @@ object ScheduleTextImporter {
     fun parse(
         rawText: String,
         targetMonth: YearMonth,
+        categories: List<ScheduleCategory> = ScheduleCategory.defaults(),
         idSeed: Long = System.currentTimeMillis()
     ): ParsedImportResult {
         val schedules = mutableListOf<ScheduleItem>()
@@ -104,7 +105,7 @@ object ScheduleTextImporter {
             val note = if (parts.size > 1) parts[1].trim() else ""
             if (title.isEmpty()) continue
 
-            val category = detectCategory("$title $note")
+            val category = detectCategory("$title $note", categories)
 
             if (parsedDay != null) {
                 schedules.add(
@@ -137,21 +138,25 @@ object ScheduleTextImporter {
         return ParsedImportResult(schedules = schedules, stickyNotes = stickyNotes)
     }
 
-    fun detectCategory(text: String): ScheduleCategory {
+    fun detectCategory(
+        text: String,
+        categories: List<ScheduleCategory> = ScheduleCategory.defaults()
+    ): ScheduleCategory {
         val lower = text.lowercase()
-        return when {
+        val matchedId = when {
             listOf("fancon", "concert", "đêm hội", "gào thét", "lễ trao giải", "thảm đỏ").any { it in lower } ->
-                ScheduleCategory.CONCERT
+                ScheduleCategory.CONCERT.id
             listOf("sinh nhật", "kỷ niệm", "debut", "fanmeeting").any { it in lower } ->
-                ScheduleCategory.BIRTHDAY
+                ScheduleCategory.BIRTHDAY.id
             listOf("livestream", "live", "weibo live", "phát trực tiếp").any { it in lower } ->
-                ScheduleCategory.LIVE
+                ScheduleCategory.LIVE.id
             listOf("quay", "ghi hình", "keep running", "show", "hậu trường").any { it in lower } ->
-                ScheduleCategory.FILMING
+                ScheduleCategory.FILMING.id
             listOf("tạp chí", "bìa", "bazaar", "vogue", "elle", "brand", "thương hiệu", "jimmy choo", "pop-up").any { it in lower } ->
-                ScheduleCategory.MAGAZINE
-            else -> ScheduleCategory.BROADCAST
+                ScheduleCategory.MAGAZINE.id
+            else -> ScheduleCategory.BROADCAST.id
         }
+        return ScheduleCategory.fromId(matchedId, categories)
     }
 
     val sampleTemplate: String = """

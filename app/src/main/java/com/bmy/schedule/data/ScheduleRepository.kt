@@ -16,6 +16,7 @@ import java.io.File
 data class ScheduleStoreState(
     val schedules: List<ScheduleItem> = emptyList(),
     val stickyNotes: List<StickyNote> = emptyList(),
+    val categories: List<ScheduleCategory> = ScheduleCategory.defaults(),
     val themePreset: ThemePreset = ThemePreset.PEACH
 )
 
@@ -133,6 +134,68 @@ class ScheduleRepository(private val storageFile: File) {
         persist()
     }
 
+    fun addCategory(
+        label: String,
+        emoji: String,
+        colorStyleId: String,
+        isSpecial: Boolean
+    ) {
+        val trimmed = label.trim()
+        if (trimmed.isEmpty()) return
+        val shortLabel = trimmed.split("/").first().trim().take(18)
+        val newCat = ScheduleCategory(
+            id = "cat_${System.currentTimeMillis()}",
+            label = trimmed,
+            shortLabel = shortLabel.ifEmpty { trimmed },
+            emoji = emoji.trim().ifEmpty { "📌" },
+            isSpecial = isSpecial,
+            colorStyleId = colorStyleId
+        )
+        _state.update { it.copy(categories = it.categories + newCat) }
+        persist()
+    }
+
+    fun updateCategory(updated: ScheduleCategory) {
+        val trimmed = updated.label.trim()
+        if (trimmed.isEmpty()) return
+        val normalized = updated.copy(
+            label = trimmed,
+            shortLabel = trimmed.split("/").first().trim().take(18).ifEmpty { trimmed },
+            emoji = updated.emoji.trim().ifEmpty { "📌" }
+        )
+        _state.update { current ->
+            current.copy(
+                categories = current.categories.map { if (it.id == normalized.id) normalized else it },
+                schedules = current.schedules.map {
+                    if (it.category.id == normalized.id) it.copy(category = normalized) else it
+                },
+                stickyNotes = current.stickyNotes.map {
+                    if (it.category.id == normalized.id) it.copy(category = normalized) else it
+                }
+            )
+        }
+        persist()
+    }
+
+    fun deleteCategory(categoryId: String) {
+        val current = _state.value
+        if (current.categories.size <= 1) return
+        val remaining = current.categories.filterNot { it.id == categoryId }
+        val fallback = remaining.first()
+        _state.update {
+            it.copy(
+                categories = remaining,
+                schedules = it.schedules.map { s ->
+                    if (s.category.id == categoryId) s.copy(category = fallback) else s
+                },
+                stickyNotes = it.stickyNotes.map { n ->
+                    if (n.category.id == categoryId) n.copy(category = fallback) else n
+                }
+            )
+        }
+        persist()
+    }
+
     fun importBatch(schedules: List<ScheduleItem>, stickyNotes: List<StickyNote>) {
         if (schedules.isEmpty() && stickyNotes.isEmpty()) return
         _state.update { current ->
@@ -220,6 +283,21 @@ class ScheduleRepository(private val storageFile: File) {
             val root = JSONObject()
             root.put("themePreset", state.themePreset.id)
 
+            val catsArr = JSONArray()
+            state.categories.forEach { cat ->
+                catsArr.put(
+                    JSONObject().apply {
+                        put("id", cat.id)
+                        put("label", cat.label)
+                        put("shortLabel", cat.shortLabel)
+                        put("emoji", cat.emoji)
+                        put("isSpecial", cat.isSpecial)
+                        put("colorStyleId", cat.colorStyleId)
+                    }
+                )
+            }
+            root.put("categories", catsArr)
+
             val schedulesArr = JSONArray()
             state.schedules.forEach { item ->
                 schedulesArr.put(
@@ -259,6 +337,26 @@ class ScheduleRepository(private val storageFile: File) {
             val root = JSONObject(jsonText)
             val preset = ThemePreset.fromId(root.optString("themePreset"))
 
+            val categories = mutableListOf<ScheduleCategory>()
+            val catsArr = root.optJSONArray("categories")
+            if (catsArr != null && catsArr.length() > 0) {
+                for (i in 0 until catsArr.length()) {
+                    val obj = catsArr.getJSONObject(i)
+                    val label = obj.getString("label")
+                    categories.add(
+                        ScheduleCategory(
+                            id = obj.getString("id"),
+                            label = label,
+                            shortLabel = obj.optString("shortLabel", label),
+                            emoji = obj.optString("emoji", "📌"),
+                            isSpecial = obj.optBoolean("isSpecial", false),
+                            colorStyleId = obj.optString("colorStyleId", "pink")
+                        )
+                    )
+                }
+            }
+            val resolvedCategories = categories.ifEmpty { ScheduleCategory.defaults() }
+
             val schedules = mutableListOf<ScheduleItem>()
             val schedulesArr = root.optJSONArray("schedules") ?: JSONArray()
             for (i in 0 until schedulesArr.length()) {
@@ -269,7 +367,7 @@ class ScheduleRepository(private val storageFile: File) {
                         day = obj.getInt("day"),
                         month = obj.getInt("month"),
                         year = obj.optInt("year", 2026),
-                        category = ScheduleCategory.fromId(obj.optString("category")),
+                        category = ScheduleCategory.fromId(obj.optString("category"), resolvedCategories),
                         title = obj.getString("title"),
                         time = obj.optString("time", ""),
                         note = obj.optString("note", ""),
@@ -287,7 +385,7 @@ class ScheduleRepository(private val storageFile: File) {
                         id = obj.getLong("id"),
                         month = obj.optInt("month", 12),
                         year = obj.optInt("year", 2026),
-                        category = ScheduleCategory.fromId(obj.optString("category")),
+                        category = ScheduleCategory.fromId(obj.optString("category"), resolvedCategories),
                         title = obj.getString("title"),
                         colorIndex = obj.optInt("colorIndex", i % 4)
                     )
@@ -297,6 +395,7 @@ class ScheduleRepository(private val storageFile: File) {
             return ScheduleStoreState(
                 schedules = schedules,
                 stickyNotes = stickyNotes,
+                categories = resolvedCategories,
                 themePreset = preset
             )
         }

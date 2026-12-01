@@ -38,6 +38,7 @@ import com.bmy.schedule.ui.components.AddEditScheduleBottomSheet
 import com.bmy.schedule.ui.components.BachLocHeaderBar
 import com.bmy.schedule.ui.components.DayAgendaSection
 import com.bmy.schedule.ui.components.ImportScheduleBottomSheet
+import com.bmy.schedule.ui.components.ManageCategoriesBottomSheet
 import com.bmy.schedule.ui.components.MonthlyCalendarCard
 import com.bmy.schedule.ui.components.MonthlyCountdownBanner
 import com.bmy.schedule.ui.components.StickyNotesCarousel
@@ -95,10 +96,12 @@ fun ScheduleApp(viewModel: ScheduleViewModel = viewModel()) {
                         item(key = "header") {
                             BachLocHeaderBar(
                                 selectedCategory = uiState.selectedCategoryFilter,
+                                categories = uiState.categories,
                                 themePreset = uiState.themePreset,
                                 onSelectCategory = viewModel::selectCategoryFilter,
                                 onOpenThemeSheet = viewModel::openThemeSheet,
-                                onOpenImportSheet = viewModel::openImportSheet
+                                onOpenImportSheet = viewModel::openImportSheet,
+                                onOpenCategorySheet = viewModel::openCategorySheet
                             )
                         }
 
@@ -187,8 +190,10 @@ fun ScheduleApp(viewModel: ScheduleViewModel = viewModel()) {
                 AddEditScheduleBottomSheet(
                     currentMonth = uiState.currentMonth,
                     selectedDay = uiState.selectedDay,
+                    categories = uiState.categories,
                     editingItem = uiState.editingItem,
                     themePreset = uiState.themePreset,
+                    onOpenCategoryManager = viewModel::openCategorySheet,
                     onDismiss = viewModel::closeAddSheet,
                     onSave = viewModel::saveScheduleOrNote
                 )
@@ -205,9 +210,21 @@ fun ScheduleApp(viewModel: ScheduleViewModel = viewModel()) {
             if (uiState.isImportSheetOpen) {
                 ImportScheduleBottomSheet(
                     currentMonth = uiState.currentMonth,
+                    categories = uiState.categories,
                     themePreset = uiState.themePreset,
                     onDismiss = viewModel::closeImportSheet,
                     onImport = viewModel::importMonthlyText
+                )
+            }
+
+            if (uiState.isCategorySheetOpen) {
+                ManageCategoriesBottomSheet(
+                    categories = uiState.categories,
+                    themePreset = uiState.themePreset,
+                    onAddCategory = viewModel::addCategory,
+                    onUpdateCategory = viewModel::updateCategory,
+                    onDeleteCategory = viewModel::deleteCategory,
+                    onDismiss = viewModel::closeCategorySheet
                 )
             }
         }
