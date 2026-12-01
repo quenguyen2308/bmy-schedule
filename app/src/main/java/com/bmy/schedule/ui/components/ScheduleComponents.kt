@@ -431,8 +431,7 @@ fun MonthlyCalendarCard(
     calendarBgAlpha: Float,
     onSelectDay: (Int) -> Unit,
     onToggleIndicatorMode: () -> Unit,
-    onOpenBackgroundPicker: () -> Unit,
-    onResetBackground: () -> Unit
+    onOpenBackgroundPicker: () -> Unit
 ) {
     val eventsByDay = remember(monthSchedules) {
         monthSchedules.groupBy { it.day }
@@ -514,27 +513,6 @@ fun MonthlyCalendarCard(
                             }
                         }
 
-                        if (hasWatermark) {
-                            Surface(
-                                onClick = onResetBackground,
-                                shape = RoundedCornerShape(50),
-                                color = Slate100,
-                                border = BorderStroke(1.dp, Slate200)
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Reset nền",
-                                        tint = Slate600,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                }
-                            }
-                        }
-
                         Surface(
                             onClick = onToggleIndicatorMode,
                             shape = RoundedCornerShape(50),
@@ -550,6 +528,8 @@ fun MonthlyCalendarCard(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = themePreset.softPillText,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }

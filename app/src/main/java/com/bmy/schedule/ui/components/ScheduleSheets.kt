@@ -1266,11 +1266,51 @@ fun ManageCategoriesBottomSheet(
                         )
 
                         Text(
-                            text = "Chọn icon",
+                            text = "Chọn hoặc dán icon (từ bàn phím / clipboard)",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = Slate500
                         )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val clipboard = LocalClipboardManager.current
+                            OutlinedTextField(
+                                value = emojiInput,
+                                onValueChange = { emojiInput = it },
+                                placeholder = { Text("Dán icon...", fontSize = 13.sp) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = themePreset.activeDayColor,
+                                    unfocusedBorderColor = Slate200,
+                                    focusedContainerColor = Color.White,
+                                    unfocusedContainerColor = Color.White
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Surface(
+                                onClick = {
+                                    val clip = runCatching { clipboard.getText()?.text }.getOrNull()
+                                    if (!clip.isNullOrBlank()) {
+                                        emojiInput = clip.trim().take(8)
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = themePreset.softPillBg,
+                                border = BorderStroke(1.dp, themePreset.softPillBorder)
+                            ) {
+                                Text(
+                                    text = "📋 Dán",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = themePreset.softPillText,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp)
+                                )
+                            }
+                        }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(quickEmojis) { em ->
                                 val active = emojiInput == em

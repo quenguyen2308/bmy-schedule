@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -138,8 +139,7 @@ fun ScheduleApp(viewModel: ScheduleViewModel = viewModel()) {
                             calendarBgAlpha = uiState.calendarBgAlpha,
                             onSelectDay = viewModel::selectDay,
                             onToggleIndicatorMode = viewModel::toggleIndicatorMode,
-                            onOpenBackgroundPicker = { bgPickerLauncher.launch("image/*") },
-                            onResetBackground = viewModel::clearCalendarBackground
+                            onOpenBackgroundPicker = { bgPickerLauncher.launch("image/*") }
                         )
                     }
 
@@ -174,29 +174,19 @@ fun ScheduleApp(viewModel: ScheduleViewModel = viewModel()) {
                         .align(Alignment.BottomEnd)
                         .navigationBarsPadding()
                         .padding(end = 20.dp, bottom = 20.dp)
+                        .size(56.dp)
                         .shadow(12.dp, RoundedCornerShape(18.dp), ambientColor = uiState.themePreset.activeDayShadow)
                         .clip(RoundedCornerShape(18.dp))
-                        .background(Brush.horizontalGradient(uiState.themePreset.fabGradient))
-                        .clickable { viewModel.openAddSheet() }
-                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                        .background(Brush.linearGradient(uiState.themePreset.fabGradient))
+                        .clickable { viewModel.openAddSheet() },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "+",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "Thêm lịch",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White
-                        )
-                    }
+                    Text(
+                        text = "+",
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
                 }
             }
 
