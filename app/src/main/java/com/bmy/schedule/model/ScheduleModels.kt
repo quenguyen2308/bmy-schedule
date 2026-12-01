@@ -98,7 +98,8 @@ data class ScheduleCategory(
     val shortLabel: String,
     val emoji: String,
     val isSpecial: Boolean,
-    val colorStyleId: String = CategoryColorStyle.PINK.id
+    val colorStyleId: String = CategoryColorStyle.PINK.id,
+    val updatedAt: Long = 0L
 ) {
     private val style: CategoryColorStyle
         get() = CategoryColorStyle.fromId(colorStyleId)

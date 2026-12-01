@@ -116,4 +116,28 @@ class ScheduleRepositoryTest {
         assertEquals(1, repo.state.value.schedules.size)
         assertEquals("Tên mới", repo.state.value.schedules.single().title)
     }
+
+    @Test
+    fun applySyncState_syncsCategoryAddEditAndDelete() {
+        val fileA = tempFolder.newFile("cat_a.json").apply { delete() }
+        val fileB = tempFolder.newFile("cat_b.json").apply { delete() }
+        val repoA = ScheduleRepository(fileA)
+        val repoB = ScheduleRepository(fileB)
+
+        // Device A adds a category and edits an existing one
+        repoA.addCategory("Quảng cáo", "🛍️", "indigo", isSpecial = false)
+        val concert = repoA.state.value.categories.first { it.id == "concert" }
+        repoA.updateCategory(concert.copy(label = "Fancon VIP"))
+
+        // Device B syncs from A -> receives new category & updated label
+        repoB.applySyncState(repoA.state.value, replaceExisting = false)
+        assertTrue(repoB.state.value.categories.any { it.label == "Quảng cáo" })
+        assertEquals("Fancon VIP", repoB.state.value.categories.first { it.id == "concert" }.label)
+
+        // Device A deletes "Quảng cáo", Device B syncs -> deleted there too
+        val adCat = repoA.state.value.categories.first { it.label == "Quảng cáo" }
+        repoA.deleteCategory(adCat.id)
+        repoB.applySyncState(repoA.state.value, replaceExisting = false)
+        assertFalse(repoB.state.value.categories.any { it.id == adCat.id })
+    }
 }

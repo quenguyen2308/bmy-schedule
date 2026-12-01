@@ -316,80 +316,83 @@ fun MonthlyCountdownBanner(
                 .background(Color.White.copy(alpha = 0.12f))
         )
 
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    BannerArrowButton(
-                        icon = Icons.Rounded.ChevronLeft,
-                        contentDescription = "Tháng trước",
-                        onClick = onPrevMonth
-                    )
-                    Text(
-                        text = "Tháng ${currentMonth.monthValue}, ${currentMonth.year}",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    BannerArrowButton(
-                        icon = Icons.Rounded.ChevronRight,
-                        contentDescription = "Tháng sau",
-                        onClick = onNextMonth
-                    )
-                }
-                Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                BannerArrowButton(
+                    icon = Icons.Rounded.ChevronLeft,
+                    contentDescription = "Tháng trước",
+                    onClick = onPrevMonth
+                )
+                Text(
+                    text = "Tháng ${currentMonth.monthValue}, ${currentMonth.year}",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White,
+                    maxLines = 1
+                )
+                BannerArrowButton(
+                    icon = Icons.Rounded.ChevronRight,
+                    contentDescription = "Tháng sau",
+                    onClick = onNextMonth
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
                     text = "$totalCount lịch trình • $specialCount sự kiện đặc biệt",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Color.White.copy(alpha = 0.92f)
+                    color = Color.White.copy(alpha = 0.92f),
+                    modifier = Modifier.weight(1f)
                 )
-            }
 
-            Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(10.dp))
 
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color.White.copy(alpha = 0.22f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.32f)),
-                modifier = Modifier.widthIn(min = 96.dp, max = 148.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalAlignment = Alignment.End
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color.White.copy(alpha = 0.22f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.32f)),
+                    modifier = Modifier.widthIn(min = 96.dp, max = 165.dp)
                 ) {
-                    Text(
-                        text = "SẮP DIỄN RA",
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.6.sp,
-                        color = Color.White.copy(alpha = 0.85f)
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (countdown != null) {
-                            "${countdown.badgeText} • ${countdown.eventTitle}"
-                        } else {
-                            "Trống lịch"
-                        },
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
-                        softWrap = true,
-                        textAlign = TextAlign.End
-                    )
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        Text(
+                            text = "SẮP DIỄN RA",
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.6.sp,
+                            color = Color.White.copy(alpha = 0.85f)
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (countdown != null) {
+                                "${countdown.badgeText} • ${countdown.eventTitle}"
+                            } else {
+                                "Trống lịch"
+                            },
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            softWrap = true,
+                            textAlign = TextAlign.End
+                        )
+                    }
                 }
             }
         }

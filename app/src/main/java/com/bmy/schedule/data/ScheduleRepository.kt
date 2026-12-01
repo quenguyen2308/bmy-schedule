@@ -21,7 +21,8 @@ data class ScheduleStoreState(
     val calendarBgPath: String? = null,
     val calendarBgAlpha: Float = 0.22f,
     val deletedScheduleIds: Set<Long> = emptySet(),
-    val deletedNoteIds: Set<Long> = emptySet()
+    val deletedNoteIds: Set<Long> = emptySet(),
+    val deletedCategoryIds: Set<String> = emptySet()
 )
 
 data class SyncMergeResult(
@@ -187,14 +188,16 @@ class ScheduleRepository(private val storageFile: File) {
     ) {
         val trimmed = label.trim()
         if (trimmed.isEmpty()) return
+        val now = System.currentTimeMillis()
         val shortLabel = trimmed.split("/").first().trim().take(18)
         val newCat = ScheduleCategory(
-            id = "cat_${System.currentTimeMillis()}",
+            id = "cat_$now",
             label = trimmed,
             shortLabel = shortLabel.ifEmpty { trimmed },
             emoji = emoji.trim().ifEmpty { "📌" },
             isSpecial = isSpecial,
-            colorStyleId = colorStyleId
+            colorStyleId = colorStyleId,
+            updatedAt = now
         )
         _state.update { it.copy(categories = it.categories + newCat) }
         persist()
@@ -206,7 +209,8 @@ class ScheduleRepository(private val storageFile: File) {
         val normalized = updated.copy(
             label = trimmed,
             shortLabel = trimmed.split("/").first().trim().take(18).ifEmpty { trimmed },
-            emoji = updated.emoji.trim().ifEmpty { "📌" }
+            emoji = updated.emoji.trim().ifEmpty { "📌" },
+            updatedAt = System.currentTimeMillis()
         )
         _state.update { current ->
             current.copy(
@@ -230,6 +234,7 @@ class ScheduleRepository(private val storageFile: File) {
         _state.update {
             it.copy(
                 categories = remaining,
+                deletedCategoryIds = it.deletedCategoryIds + categoryId,
                 schedules = it.schedules.map { s ->
                     if (s.category.id == categoryId) s.copy(category = fallback) else s
                 },
@@ -278,9 +283,21 @@ class ScheduleRepository(private val storageFile: File) {
         val current = _state.value
         val allDeletedScheduleIds = current.deletedScheduleIds + incoming.deletedScheduleIds
         val allDeletedNoteIds = current.deletedNoteIds + incoming.deletedNoteIds
+        val allDeletedCategoryIds = current.deletedCategoryIds + incoming.deletedCategoryIds
 
-        val mergedCategories = (current.categories + incoming.categories)
-            .distinctBy { it.id }
+        val mergedCategoryMap = linkedMapOf<String, ScheduleCategory>()
+        current.categories
+            .filterNot { it.id in allDeletedCategoryIds }
+            .forEach { mergedCategoryMap[it.id] = it }
+        incoming.categories
+            .filterNot { it.id in allDeletedCategoryIds }
+            .forEach { remoteCat ->
+                val existingCat = mergedCategoryMap[remoteCat.id]
+                if (existingCat == null || remoteCat.updatedAt > existingCat.updatedAt) {
+                    mergedCategoryMap[remoteCat.id] = remoteCat
+                }
+            }
+        val mergedCategories = mergedCategoryMap.values.toList().ifEmpty { ScheduleCategory.defaults() }
 
         val survivingLocalSchedules = current.schedules.filterNot { it.id in allDeletedScheduleIds }
         val survivingLocalNotes = current.stickyNotes.filterNot { it.id in allDeletedNoteIds }
@@ -326,10 +343,15 @@ class ScheduleRepository(private val storageFile: File) {
         _state.update {
             it.copy(
                 categories = mergedCategories,
-                schedules = mergedById.values.toList(),
-                stickyNotes = newNotes + survivingLocalNotes,
+                schedules = mergedById.values.map { s ->
+                    s.copy(category = ScheduleCategory.fromId(s.category.id, mergedCategories))
+                },
+                stickyNotes = (newNotes + survivingLocalNotes).map { n ->
+                    n.copy(category = ScheduleCategory.fromId(n.category.id, mergedCategories))
+                },
                 deletedScheduleIds = allDeletedScheduleIds,
-                deletedNoteIds = allDeletedNoteIds
+                deletedNoteIds = allDeletedNoteIds,
+                deletedCategoryIds = allDeletedCategoryIds
             )
         }
         persist()
@@ -388,6 +410,7 @@ class ScheduleRepository(private val storageFile: File) {
                         put("emoji", cat.emoji)
                         put("isSpecial", cat.isSpecial)
                         put("colorStyleId", cat.colorStyleId)
+                        put("updatedAt", cat.updatedAt)
                     }
                 )
             }
@@ -435,6 +458,10 @@ class ScheduleRepository(private val storageFile: File) {
             state.deletedNoteIds.forEach { deletedNotesArr.put(it) }
             root.put("deletedNoteIds", deletedNotesArr)
 
+            val deletedCatsArr = JSONArray()
+            state.deletedCategoryIds.forEach { deletedCatsArr.put(it) }
+            root.put("deletedCategoryIds", deletedCatsArr)
+
             return root.toString()
         }
 
@@ -455,7 +482,8 @@ class ScheduleRepository(private val storageFile: File) {
                             shortLabel = obj.optString("shortLabel", label),
                             emoji = obj.optString("emoji", "📌"),
                             isSpecial = obj.optBoolean("isSpecial", false),
-                            colorStyleId = obj.optString("colorStyleId", "pink")
+                            colorStyleId = obj.optString("colorStyleId", "pink"),
+                            updatedAt = obj.optLong("updatedAt", 0L)
                         )
                     )
                 }
@@ -520,6 +548,14 @@ class ScheduleRepository(private val storageFile: File) {
                 }
             }
 
+            val deletedCats = mutableSetOf<String>()
+            val deletedCatsArr = root.optJSONArray("deletedCategoryIds")
+            if (deletedCatsArr != null) {
+                for (i in 0 until deletedCatsArr.length()) {
+                    deletedCats.add(deletedCatsArr.getString(i))
+                }
+            }
+
             return ScheduleStoreState(
                 schedules = schedules,
                 stickyNotes = stickyNotes,
@@ -528,7 +564,8 @@ class ScheduleRepository(private val storageFile: File) {
                 calendarBgPath = rawBgPath,
                 calendarBgAlpha = rawBgAlpha,
                 deletedScheduleIds = deletedSchedules,
-                deletedNoteIds = deletedNotes
+                deletedNoteIds = deletedNotes,
+                deletedCategoryIds = deletedCats
             )
         }
 
