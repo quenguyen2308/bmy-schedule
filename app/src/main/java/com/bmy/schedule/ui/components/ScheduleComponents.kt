@@ -87,6 +87,7 @@ import com.bmy.schedule.ui.theme.Slate500
 import com.bmy.schedule.ui.theme.Slate600
 import com.bmy.schedule.ui.theme.Slate700
 import com.bmy.schedule.ui.theme.Slate800
+import java.time.LocalDate
 import java.time.YearMonth
 
 @Composable
@@ -428,6 +429,7 @@ fun MonthlyCalendarCard(
         monthSchedules.groupBy { it.day }
     }
     val daysInMonth = currentMonth.lengthOfMonth()
+    val today = remember { LocalDate.now() }
     // Monday = 1 -> offset 0; Sunday = 7 -> offset 6
     val firstDayOffset = currentMonth.atDay(1).dayOfWeek.value - 1
     val totalCells = firstDayOffset + daysInMonth
@@ -512,6 +514,9 @@ fun MonthlyCalendarCard(
                                 CalendarDayCell(
                                     day = day,
                                     isSelected = day == selectedDay,
+                                    isToday = currentMonth.year == today.year &&
+                                        currentMonth.monthValue == today.monthValue &&
+                                        day == today.dayOfMonth,
                                     dayEvents = dayEvents,
                                     indicatorMode = indicatorMode,
                                     themePreset = themePreset,
@@ -537,6 +542,7 @@ fun MonthlyCalendarCard(
 private fun CalendarDayCell(
     day: Int,
     isSelected: Boolean,
+    isToday: Boolean,
     dayEvents: List<ScheduleItem>,
     indicatorMode: CalendarIndicatorMode,
     themePreset: ThemePreset,
@@ -549,12 +555,19 @@ private fun CalendarDayCell(
     val bgColor = when {
         isSelected -> themePreset.activeDayColor
         hasEvents -> themePreset.softPillBg
+        isToday -> themePreset.softPillBg.copy(alpha = 0.7f)
         else -> Slate50
     }
-    val textColor = if (isSelected) Color.White else Slate800
-    val border = if (!isSelected && hasEvents) {
-        BorderStroke(1.dp, themePreset.softPillBorder)
-    } else null
+    val textColor = when {
+        isSelected -> Color.White
+        isToday -> themePreset.softPillText
+        else -> Slate800
+    }
+    val border = when {
+        !isSelected && isToday -> BorderStroke(1.5.dp, themePreset.activeDayColor)
+        !isSelected && hasEvents -> BorderStroke(1.dp, themePreset.softPillBorder)
+        else -> null
+    }
 
     Box(modifier = modifier) {
         Surface(

@@ -3,6 +3,7 @@ package com.bmy.schedule.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.bmy.schedule.data.LanSyncManager
 import com.bmy.schedule.data.ScheduleRepository
 import com.bmy.schedule.data.ScheduleTextImporter
 import com.bmy.schedule.data.SyncCodec
@@ -29,8 +30,8 @@ data class CountdownInfo(
 )
 
 data class ScheduleUiState(
-    val currentMonth: YearMonth = YearMonth.of(2026, 12),
-    val selectedDay: Int = 5,
+    val currentMonth: YearMonth = YearMonth.now(),
+    val selectedDay: Int = LocalDate.now().dayOfMonth,
     val selectedCategoryFilter: ScheduleCategory? = null,
     val categories: List<ScheduleCategory> = ScheduleCategory.defaults(),
     val indicatorMode: CalendarIndicatorMode = CalendarIndicatorMode.STICKER_EMOJI,
@@ -49,8 +50,8 @@ data class ScheduleUiState(
 )
 
 private data class ViewControls(
-    val currentMonth: YearMonth = YearMonth.of(2026, 12),
-    val selectedDay: Int = 5,
+    val currentMonth: YearMonth = YearMonth.now(),
+    val selectedDay: Int = LocalDate.now().dayOfMonth,
     val selectedCategoryFilter: ScheduleCategory? = null,
     val indicatorMode: CalendarIndicatorMode = CalendarIndicatorMode.STICKER_EMOJI,
     val isAddSheetOpen: Boolean = false,
@@ -64,7 +65,15 @@ private data class ViewControls(
 class ScheduleViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = ScheduleRepository(application)
+    private val lanSyncManager = LanSyncManager(repository)
     private val controls = MutableStateFlow(ViewControls())
+
+    init {
+        lanSyncManager.startServer()
+        viewModelScope.launch {
+            runCatching { lanSyncManager.syncWithPeers() }
+        }
+    }
 
     val uiState: StateFlow<ScheduleUiState> = combine(
         repository.state,
@@ -219,13 +228,14 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
             controls.update { it.copy(isSyncing = true) }
             runCatching {
                 repository.reloadFromDisk()
+                lanSyncManager.syncWithPeers()
                 if (!clipboardText.isNullOrBlank()) {
                     SyncCodec.decodeSyncPayload(clipboardText)?.let { incoming ->
                         repository.applySyncState(incoming, replaceExisting = false)
                     }
                 }
             }
-            delay(450)
+            delay(350)
             controls.update { it.copy(isSyncing = false) }
         }
     }
