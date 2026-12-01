@@ -588,33 +588,15 @@ fun ThemePresetBottomSheet(
     calendarBgAlpha: Float,
     driveAccountEmail: String?,
     driveSyncStatus: String?,
-    getDriveSignInIntent: () -> Intent,
-    onDriveSignInCompleted: (String?) -> Unit,
+    onRequestDriveSignIn: () -> Unit,
     onTriggerDriveSync: () -> Unit,
     onSignOutDrive: () -> Unit,
     onSelectPreset: (ThemePreset) -> Unit,
-    onPickCalendarBg: (Uri) -> Unit,
+    onPickCalendarBg: () -> Unit,
     onChangeCalendarBgAlpha: (Float) -> Unit,
     onClearCalendarBg: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val imagePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            onPickCalendarBg(uri)
-        }
-    }
-
-    val driveSignInLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val account = runCatching {
-            GoogleSignIn.getSignedInAccountFromIntent(result.data).result
-        }.getOrNull()
-        onDriveSignInCompleted(account?.email)
-    }
-
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = Color.White,
@@ -707,7 +689,7 @@ fun ThemePresetBottomSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Surface(
-                    onClick = { imagePickerLauncher.launch("image/*") },
+                    onClick = onPickCalendarBg,
                     shape = RoundedCornerShape(14.dp),
                     color = currentPreset.softPillBg,
                     border = BorderStroke(1.dp, currentPreset.softPillBorder),
@@ -818,7 +800,7 @@ fun ThemePresetBottomSheet(
 
             if (driveAccountEmail == null) {
                 Surface(
-                    onClick = { driveSignInLauncher.launch(getDriveSignInIntent()) },
+                    onClick = onRequestDriveSignIn,
                     shape = RoundedCornerShape(14.dp),
                     color = currentPreset.softPillBg,
                     border = BorderStroke(1.dp, currentPreset.softPillBorder),

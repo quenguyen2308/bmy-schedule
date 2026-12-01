@@ -55,7 +55,8 @@ data class ScheduleUiState(
     val isCategorySheetOpen: Boolean = false,
     val isSyncing: Boolean = false,
     val driveAccountEmail: String? = null,
-    val driveSyncStatus: String? = null
+    val driveSyncStatus: String? = null,
+    val pendingDriveConsentIntent: Intent? = null
 )
 
 private data class ViewControls(
@@ -70,7 +71,8 @@ private data class ViewControls(
     val isCategorySheetOpen: Boolean = false,
     val isSyncing: Boolean = false,
     val driveAccountEmail: String? = null,
-    val driveSyncStatus: String? = null
+    val driveSyncStatus: String? = null,
+    val pendingDriveConsentIntent: Intent? = null
 )
 
 class ScheduleViewModel(application: Application) : AndroidViewModel(application) {
@@ -157,7 +159,8 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
             isCategorySheetOpen = ctrl.isCategorySheetOpen,
             isSyncing = ctrl.isSyncing,
             driveAccountEmail = ctrl.driveAccountEmail,
-            driveSyncStatus = ctrl.driveSyncStatus
+            driveSyncStatus = ctrl.driveSyncStatus,
+            pendingDriveConsentIntent = ctrl.pendingDriveConsentIntent
         )
     }.stateIn(
         scope = viewModelScope,
@@ -267,14 +270,32 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
 
     fun getDriveSignInIntent(): Intent = driveAuthManager.client.signInIntent
 
-    fun onDriveSignInCompleted(email: String?) {
+    fun onDriveSignInCompleted(email: String?, errorCode: Int? = null) {
         val resolved = email ?: driveAuthManager.getSignedInAccount()?.email
-        controls.update { it.copy(driveAccountEmail = resolved, driveSyncStatus = "Đang đồng bộ...") }
         if (resolved != null) {
+            controls.update { it.copy(driveAccountEmail = resolved, driveSyncStatus = "Đang đồng bộ...") }
             viewModelScope.launch { syncWithGoogleDrive(silent = false) }
         } else {
-            controls.update { it.copy(driveSyncStatus = "Đăng nhập Google Drive chưa hoàn tất.") }
+            val msg = when (errorCode) {
+                10 -> "Lỗi cấu hình OAuth (code 10): SHA-1 của máy/app chưa được đăng ký trên Google Cloud Console."
+                7 -> "Lỗi kết nối mạng. Vui lòng kiểm tra Internet."
+                12501 -> "Đã huỷ đăng nhập Google Drive."
+                else -> if (errorCode != null) {
+                    "Đăng nhập Google Drive thất bại (mã $errorCode)."
+                } else {
+                    "Đăng nhập Google Drive chưa hoàn tất."
+                }
+            }
+            controls.update { it.copy(driveSyncStatus = msg) }
         }
+    }
+
+    fun consumePendingConsentIntent() {
+        controls.update { it.copy(pendingDriveConsentIntent = null) }
+    }
+
+    fun onDriveConsentGranted() {
+        viewModelScope.launch { syncWithGoogleDrive(silent = false) }
     }
 
     fun signOutGoogleDrive() {
@@ -291,17 +312,27 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
 
     private suspend fun syncWithGoogleDrive(silent: Boolean) {
         val result = driveSyncDataSource.sync(repository)
-        val statusText = when (result) {
-            DriveSyncResult.NotSignedIn -> if (silent) null else "Chưa đăng nhập Google Drive."
-            is DriveSyncResult.Success -> if (silent) {
-                null
-            } else {
-                "Đã đồng bộ Drive (+${result.addedSchedules} lịch, +${result.addedNotes} ghi chú)."
+        when (result) {
+            DriveSyncResult.NotSignedIn -> {
+                if (!silent) controls.update { it.copy(driveSyncStatus = "Chưa đăng nhập Google Drive.") }
             }
-            is DriveSyncResult.Failure -> if (silent) null else result.message
-        }
-        if (statusText != null) {
-            controls.update { it.copy(driveSyncStatus = statusText) }
+            is DriveSyncResult.NeedsConsent -> {
+                if (!silent) {
+                    controls.update { it.copy(pendingDriveConsentIntent = result.intent) }
+                }
+            }
+            is DriveSyncResult.Success -> {
+                if (!silent) {
+                    controls.update {
+                        it.copy(
+                            driveSyncStatus = "Đã đồng bộ Drive (+${result.addedSchedules} lịch, +${result.addedNotes} ghi chú)."
+                        )
+                    }
+                }
+            }
+            is DriveSyncResult.Failure -> {
+                if (!silent) controls.update { it.copy(driveSyncStatus = result.message) }
+            }
         }
     }
 
