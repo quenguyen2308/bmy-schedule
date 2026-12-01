@@ -17,7 +17,11 @@ data class ScheduleStoreState(
     val schedules: List<ScheduleItem> = emptyList(),
     val stickyNotes: List<StickyNote> = emptyList(),
     val categories: List<ScheduleCategory> = ScheduleCategory.defaults(),
-    val themePreset: ThemePreset = ThemePreset.PEACH
+    val themePreset: ThemePreset = ThemePreset.PEACH,
+    val calendarBgPath: String? = null,
+    val calendarBgAlpha: Float = 0.22f,
+    val deletedScheduleIds: Set<Long> = emptySet(),
+    val deletedNoteIds: Set<Long> = emptySet()
 )
 
 data class SyncMergeResult(
@@ -34,6 +38,29 @@ class ScheduleRepository(private val storageFile: File) {
 
     fun setThemePreset(preset: ThemePreset) {
         _state.update { it.copy(themePreset = preset) }
+        persist()
+    }
+
+    fun setCalendarBackground(bytes: ByteArray) {
+        runCatching {
+            val targetFile = File(storageFile.parentFile, "calendar_watermark.png")
+            targetFile.writeBytes(bytes)
+            _state.update { it.copy(calendarBgPath = targetFile.absolutePath) }
+            persist()
+        }
+    }
+
+    fun setCalendarBgAlpha(alpha: Float) {
+        val clamped = alpha.coerceIn(0.08f, 0.50f)
+        _state.update { it.copy(calendarBgAlpha = clamped) }
+        persist()
+    }
+
+    fun clearCalendarBackground() {
+        runCatching {
+            _state.value.calendarBgPath?.let { File(it).delete() }
+        }
+        _state.update { it.copy(calendarBgPath = null) }
         persist()
     }
 
@@ -82,7 +109,10 @@ class ScheduleRepository(private val storageFile: File) {
 
     fun deleteSchedule(id: Long) {
         _state.update { current ->
-            current.copy(schedules = current.schedules.filterNot { it.id == id })
+            current.copy(
+                schedules = current.schedules.filterNot { it.id == id },
+                deletedScheduleIds = current.deletedScheduleIds + id
+            )
         }
         persist()
     }
@@ -121,6 +151,7 @@ class ScheduleRepository(private val storageFile: File) {
         _state.update { current ->
             current.copy(
                 stickyNotes = current.stickyNotes.filterNot { it.id == noteId },
+                deletedNoteIds = current.deletedNoteIds + noteId,
                 schedules = current.schedules + pinned
             )
         }
@@ -129,7 +160,10 @@ class ScheduleRepository(private val storageFile: File) {
 
     fun deleteStickyNote(noteId: Long) {
         _state.update { current ->
-            current.copy(stickyNotes = current.stickyNotes.filterNot { it.id == noteId })
+            current.copy(
+                stickyNotes = current.stickyNotes.filterNot { it.id == noteId },
+                deletedNoteIds = current.deletedNoteIds + noteId
+            )
         }
         persist()
     }
@@ -231,26 +265,42 @@ class ScheduleRepository(private val storageFile: File) {
         }
 
         val current = _state.value
-        val existingScheduleKeys = current.schedules.map {
+        val allDeletedScheduleIds = current.deletedScheduleIds + incoming.deletedScheduleIds
+        val allDeletedNoteIds = current.deletedNoteIds + incoming.deletedNoteIds
+
+        val mergedCategories = (current.categories + incoming.categories)
+            .distinctBy { it.id }
+
+        val survivingLocalSchedules = current.schedules.filterNot { it.id in allDeletedScheduleIds }
+        val survivingLocalNotes = current.stickyNotes.filterNot { it.id in allDeletedNoteIds }
+
+        val existingScheduleKeys = survivingLocalSchedules.map {
             "${it.year}-${it.month}-${it.day}-${it.title.trim().lowercase()}"
         }.toHashSet()
-        val existingNoteKeys = current.stickyNotes.map {
+        val existingNoteKeys = survivingLocalNotes.map {
             "${it.year}-${it.month}-${it.title.trim().lowercase()}"
         }.toHashSet()
 
-        val newSchedules = incoming.schedules.filter {
-            val key = "${it.year}-${it.month}-${it.day}-${it.title.trim().lowercase()}"
-            existingScheduleKeys.add(key)
-        }
-        val newNotes = incoming.stickyNotes.filter {
-            val key = "${it.year}-${it.month}-${it.title.trim().lowercase()}"
-            existingNoteKeys.add(key)
-        }
+        val newSchedules = incoming.schedules
+            .filterNot { it.id in allDeletedScheduleIds }
+            .filter {
+                val key = "${it.year}-${it.month}-${it.day}-${it.title.trim().lowercase()}"
+                existingScheduleKeys.add(key)
+            }
+        val newNotes = incoming.stickyNotes
+            .filterNot { it.id in allDeletedNoteIds }
+            .filter {
+                val key = "${it.year}-${it.month}-${it.title.trim().lowercase()}"
+                existingNoteKeys.add(key)
+            }
 
         _state.update {
             it.copy(
-                schedules = it.schedules + newSchedules,
-                stickyNotes = newNotes + it.stickyNotes
+                categories = mergedCategories,
+                schedules = survivingLocalSchedules + newSchedules,
+                stickyNotes = newNotes + survivingLocalNotes,
+                deletedScheduleIds = allDeletedScheduleIds,
+                deletedNoteIds = allDeletedNoteIds
             )
         }
         persist()
@@ -294,6 +344,10 @@ class ScheduleRepository(private val storageFile: File) {
             val root = JSONObject()
             root.put("mockupCleared", true)
             root.put("themePreset", state.themePreset.id)
+            if (state.calendarBgPath != null) {
+                root.put("calendarBgPath", state.calendarBgPath)
+            }
+            root.put("calendarBgAlpha", state.calendarBgAlpha.toDouble())
 
             val catsArr = JSONArray()
             state.categories.forEach { cat ->
@@ -342,6 +396,15 @@ class ScheduleRepository(private val storageFile: File) {
                 )
             }
             root.put("stickyNotes", notesArr)
+
+            val deletedSchedulesArr = JSONArray()
+            state.deletedScheduleIds.forEach { deletedSchedulesArr.put(it) }
+            root.put("deletedScheduleIds", deletedSchedulesArr)
+
+            val deletedNotesArr = JSONArray()
+            state.deletedNoteIds.forEach { deletedNotesArr.put(it) }
+            root.put("deletedNoteIds", deletedNotesArr)
+
             return root.toString()
         }
 
@@ -404,11 +467,36 @@ class ScheduleRepository(private val storageFile: File) {
                 )
             }
 
+            val rawBgPath = root.optString("calendarBgPath", "").takeIf {
+                it.isNotBlank() && File(it).exists()
+            }
+            val rawBgAlpha = root.optDouble("calendarBgAlpha", 0.22).toFloat().coerceIn(0.08f, 0.50f)
+
+            val deletedSchedules = mutableSetOf<Long>()
+            val deletedSchedulesArr = root.optJSONArray("deletedScheduleIds")
+            if (deletedSchedulesArr != null) {
+                for (i in 0 until deletedSchedulesArr.length()) {
+                    deletedSchedules.add(deletedSchedulesArr.getLong(i))
+                }
+            }
+
+            val deletedNotes = mutableSetOf<Long>()
+            val deletedNotesArr = root.optJSONArray("deletedNoteIds")
+            if (deletedNotesArr != null) {
+                for (i in 0 until deletedNotesArr.length()) {
+                    deletedNotes.add(deletedNotesArr.getLong(i))
+                }
+            }
+
             return ScheduleStoreState(
                 schedules = schedules,
                 stickyNotes = stickyNotes,
                 categories = resolvedCategories,
-                themePreset = preset
+                themePreset = preset,
+                calendarBgPath = rawBgPath,
+                calendarBgAlpha = rawBgAlpha,
+                deletedScheduleIds = deletedSchedules,
+                deletedNoteIds = deletedNotes
             )
         }
 

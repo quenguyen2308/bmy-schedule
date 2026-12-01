@@ -1,5 +1,8 @@
 package com.bmy.schedule.ui
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +55,13 @@ fun ScheduleApp(viewModel: ScheduleViewModel = viewModel()) {
     val uiState by viewModel.uiState.collectAsState()
     val clipboard = LocalClipboardManager.current
     val pullState = rememberPullToRefreshState()
+    val bgPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            viewModel.setCalendarBackground(uri)
+        }
+    }
 
     BmyScheduleTheme(preset = uiState.themePreset) {
         Scaffold(
@@ -124,8 +134,11 @@ fun ScheduleApp(viewModel: ScheduleViewModel = viewModel()) {
                             monthSchedules = uiState.monthSchedules,
                             indicatorMode = uiState.indicatorMode,
                             themePreset = uiState.themePreset,
+                            calendarBgPath = uiState.calendarBgPath,
+                            calendarBgAlpha = uiState.calendarBgAlpha,
                             onSelectDay = viewModel::selectDay,
-                            onToggleIndicatorMode = viewModel::toggleIndicatorMode
+                            onToggleIndicatorMode = viewModel::toggleIndicatorMode,
+                            onOpenBackgroundPicker = { bgPickerLauncher.launch("image/*") }
                         )
                     }
 
@@ -202,7 +215,18 @@ fun ScheduleApp(viewModel: ScheduleViewModel = viewModel()) {
             if (uiState.isThemeSheetOpen) {
                 ThemePresetBottomSheet(
                     currentPreset = uiState.themePreset,
+                    calendarBgPath = uiState.calendarBgPath,
+                    calendarBgAlpha = uiState.calendarBgAlpha,
+                    driveAccountEmail = uiState.driveAccountEmail,
+                    driveSyncStatus = uiState.driveSyncStatus,
+                    getDriveSignInIntent = viewModel::getDriveSignInIntent,
+                    onDriveSignInCompleted = viewModel::onDriveSignInCompleted,
+                    onTriggerDriveSync = viewModel::triggerManualDriveSync,
+                    onSignOutDrive = viewModel::signOutGoogleDrive,
                     onSelectPreset = viewModel::setThemePreset,
+                    onPickCalendarBg = viewModel::setCalendarBackground,
+                    onChangeCalendarBgAlpha = viewModel::setCalendarBgAlpha,
+                    onClearCalendarBg = viewModel::clearCalendarBackground,
                     onDismiss = viewModel::closeThemeSheet
                 )
             }

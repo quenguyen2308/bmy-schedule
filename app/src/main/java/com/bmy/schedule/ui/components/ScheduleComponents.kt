@@ -1,5 +1,6 @@
 package com.bmy.schedule.ui.components
 
+import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -9,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +41,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,7 +67,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -422,12 +427,21 @@ fun MonthlyCalendarCard(
     monthSchedules: List<ScheduleItem>,
     indicatorMode: CalendarIndicatorMode,
     themePreset: ThemePreset,
+    calendarBgPath: String?,
+    calendarBgAlpha: Float,
     onSelectDay: (Int) -> Unit,
-    onToggleIndicatorMode: () -> Unit
+    onToggleIndicatorMode: () -> Unit,
+    onOpenBackgroundPicker: () -> Unit
 ) {
     val eventsByDay = remember(monthSchedules) {
         monthSchedules.groupBy { it.day }
     }
+    val watermarkBitmap = remember(calendarBgPath) {
+        calendarBgPath?.let { path ->
+            runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull()
+        }
+    }
+    val hasWatermark = watermarkBitmap != null
     val daysInMonth = currentMonth.lengthOfMonth()
     val today = remember { LocalDate.now() }
     // Monday = 1 -> offset 0; Sunday = 7 -> offset 6
@@ -442,40 +456,83 @@ fun MonthlyCalendarCard(
         shadowElevation = 1.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Lịch tháng",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Slate700
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+        ) {
+            if (watermarkBitmap != null) {
+                Image(
+                    bitmap = watermarkBitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.FillHeight,
+                    alignment = Alignment.Center,
+                    alpha = calendarBgAlpha,
+                    modifier = Modifier.matchParentSize()
                 )
+            }
 
-                Surface(
-                    onClick = onToggleIndicatorMode,
-                    shape = RoundedCornerShape(50),
-                    color = themePreset.softPillBg,
-                    border = BorderStroke(1.dp, themePreset.softPillBorder)
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (indicatorMode == CalendarIndicatorMode.STICKER_EMOJI) {
-                            "✨ Kiểu: Sticker Emoji"
-                        } else {
-                            "🎨 Kiểu: Chấm màu"
-                        },
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = themePreset.softPillText,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        text = "Lịch tháng",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Slate700
                     )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            onClick = onOpenBackgroundPicker,
+                            shape = RoundedCornerShape(50),
+                            color = if (hasWatermark) themePreset.softPillBg else Slate50,
+                            border = BorderStroke(
+                                1.dp,
+                                if (hasWatermark) themePreset.softPillBorder else Slate200
+                            )
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Image,
+                                    contentDescription = "Chọn ảnh nền lịch",
+                                    tint = if (hasWatermark) themePreset.softPillText else Slate600,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = onToggleIndicatorMode,
+                            shape = RoundedCornerShape(50),
+                            color = themePreset.softPillBg,
+                            border = BorderStroke(1.dp, themePreset.softPillBorder)
+                        ) {
+                            Text(
+                                text = if (indicatorMode == CalendarIndicatorMode.STICKER_EMOJI) {
+                                    "✨ Kiểu: Sticker Emoji"
+                                } else {
+                                    "🎨 Kiểu: Chấm màu"
+                                },
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = themePreset.softPillText,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
                 }
-            }
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -517,6 +574,7 @@ fun MonthlyCalendarCard(
                                     isToday = currentMonth.year == today.year &&
                                         currentMonth.monthValue == today.monthValue &&
                                         day == today.dayOfMonth,
+                                    hasWatermark = hasWatermark,
                                     dayEvents = dayEvents,
                                     indicatorMode = indicatorMode,
                                     themePreset = themePreset,
@@ -534,6 +592,7 @@ fun MonthlyCalendarCard(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -543,6 +602,7 @@ private fun CalendarDayCell(
     day: Int,
     isSelected: Boolean,
     isToday: Boolean,
+    hasWatermark: Boolean,
     dayEvents: List<ScheduleItem>,
     indicatorMode: CalendarIndicatorMode,
     themePreset: ThemePreset,
@@ -554,9 +614,9 @@ private fun CalendarDayCell(
 
     val bgColor = when {
         isSelected -> themePreset.activeDayColor
-        hasEvents -> themePreset.softPillBg
-        isToday -> themePreset.softPillBg.copy(alpha = 0.7f)
-        else -> Slate50
+        hasEvents -> if (hasWatermark) themePreset.softPillBg.copy(alpha = 0.80f) else themePreset.softPillBg
+        isToday -> themePreset.softPillBg.copy(alpha = 0.72f)
+        else -> if (hasWatermark) Slate50.copy(alpha = 0.68f) else Slate50
     }
     val textColor = when {
         isSelected -> Color.White

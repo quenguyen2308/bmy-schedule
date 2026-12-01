@@ -1,8 +1,13 @@
 package com.bmy.schedule.ui
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.bmy.schedule.data.DriveAuthManager
+import com.bmy.schedule.data.DriveSyncDataSource
+import com.bmy.schedule.data.DriveSyncResult
 import com.bmy.schedule.data.LanSyncManager
 import com.bmy.schedule.data.ScheduleRepository
 import com.bmy.schedule.data.ScheduleTextImporter
@@ -36,6 +41,8 @@ data class ScheduleUiState(
     val categories: List<ScheduleCategory> = ScheduleCategory.defaults(),
     val indicatorMode: CalendarIndicatorMode = CalendarIndicatorMode.STICKER_EMOJI,
     val themePreset: ThemePreset = ThemePreset.PEACH,
+    val calendarBgPath: String? = null,
+    val calendarBgAlpha: Float = 0.22f,
     val monthSchedules: List<ScheduleItem> = emptyList(),
     val daySchedules: List<ScheduleItem> = emptyList(),
     val monthStickyNotes: List<StickyNote> = emptyList(),
@@ -46,7 +53,9 @@ data class ScheduleUiState(
     val isThemeSheetOpen: Boolean = false,
     val isImportSheetOpen: Boolean = false,
     val isCategorySheetOpen: Boolean = false,
-    val isSyncing: Boolean = false
+    val isSyncing: Boolean = false,
+    val driveAccountEmail: String? = null,
+    val driveSyncStatus: String? = null
 )
 
 private data class ViewControls(
@@ -59,19 +68,28 @@ private data class ViewControls(
     val isThemeSheetOpen: Boolean = false,
     val isImportSheetOpen: Boolean = false,
     val isCategorySheetOpen: Boolean = false,
-    val isSyncing: Boolean = false
+    val isSyncing: Boolean = false,
+    val driveAccountEmail: String? = null,
+    val driveSyncStatus: String? = null
 )
 
 class ScheduleViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = ScheduleRepository(application)
     private val lanSyncManager = LanSyncManager(repository)
-    private val controls = MutableStateFlow(ViewControls())
+    private val driveAuthManager = DriveAuthManager(application)
+    private val driveSyncDataSource = DriveSyncDataSource(driveAuthManager)
+    private val controls = MutableStateFlow(
+        ViewControls(driveAccountEmail = driveAuthManager.getSignedInAccount()?.email)
+    )
 
     init {
         lanSyncManager.startServer()
         viewModelScope.launch {
             runCatching { lanSyncManager.syncWithPeers() }
+            if (driveAuthManager.getSignedInAccount() != null) {
+                syncWithGoogleDrive(silent = true)
+            }
         }
     }
 
@@ -125,6 +143,8 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
             categories = store.categories,
             indicatorMode = ctrl.indicatorMode,
             themePreset = store.themePreset,
+            calendarBgPath = store.calendarBgPath,
+            calendarBgAlpha = store.calendarBgAlpha,
             monthSchedules = monthItems,
             daySchedules = dayItems,
             monthStickyNotes = stickyNotes,
@@ -135,7 +155,9 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
             isThemeSheetOpen = ctrl.isThemeSheetOpen,
             isImportSheetOpen = ctrl.isImportSheetOpen,
             isCategorySheetOpen = ctrl.isCategorySheetOpen,
-            isSyncing = ctrl.isSyncing
+            isSyncing = ctrl.isSyncing,
+            driveAccountEmail = ctrl.driveAccountEmail,
+            driveSyncStatus = ctrl.driveSyncStatus
         )
     }.stateIn(
         scope = viewModelScope,
@@ -175,6 +197,24 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
         controls.update { it.copy(isThemeSheetOpen = false) }
     }
 
+    fun setCalendarBackground(uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
+                    repository.setCalendarBackground(input.readBytes())
+                }
+            }
+        }
+    }
+
+    fun setCalendarBgAlpha(alpha: Float) {
+        repository.setCalendarBgAlpha(alpha)
+    }
+
+    fun clearCalendarBackground() {
+        repository.clearCalendarBackground()
+    }
+
     fun openAddSheet(editing: ScheduleItem? = null) {
         controls.update { it.copy(isAddSheetOpen = true, editingItem = editing) }
     }
@@ -209,10 +249,12 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
 
     fun addCategory(label: String, emoji: String, colorStyleId: String, isSpecial: Boolean) {
         repository.addCategory(label, emoji, colorStyleId, isSpecial)
+        triggerBackgroundDriveSync()
     }
 
     fun updateCategory(updated: ScheduleCategory) {
         repository.updateCategory(updated)
+        triggerBackgroundDriveSync()
     }
 
     fun deleteCategory(categoryId: String) {
@@ -220,6 +262,52 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
         controls.update {
             if (it.selectedCategoryFilter?.id == categoryId) it.copy(selectedCategoryFilter = null) else it
         }
+        triggerBackgroundDriveSync()
+    }
+
+    fun getDriveSignInIntent(): Intent = driveAuthManager.client.signInIntent
+
+    fun onDriveSignInCompleted(email: String?) {
+        val resolved = email ?: driveAuthManager.getSignedInAccount()?.email
+        controls.update { it.copy(driveAccountEmail = resolved, driveSyncStatus = "Đang đồng bộ...") }
+        if (resolved != null) {
+            viewModelScope.launch { syncWithGoogleDrive(silent = false) }
+        } else {
+            controls.update { it.copy(driveSyncStatus = "Đăng nhập Google Drive chưa hoàn tất.") }
+        }
+    }
+
+    fun signOutGoogleDrive() {
+        driveAuthManager.client.signOut().addOnCompleteListener {
+            controls.update {
+                it.copy(driveAccountEmail = null, driveSyncStatus = "Đã đăng xuất Google Drive.")
+            }
+        }
+    }
+
+    fun triggerManualDriveSync() {
+        viewModelScope.launch { syncWithGoogleDrive(silent = false) }
+    }
+
+    private suspend fun syncWithGoogleDrive(silent: Boolean) {
+        val result = driveSyncDataSource.sync(repository)
+        val statusText = when (result) {
+            DriveSyncResult.NotSignedIn -> if (silent) null else "Chưa đăng nhập Google Drive."
+            is DriveSyncResult.Success -> if (silent) {
+                null
+            } else {
+                "Đã đồng bộ Drive (+${result.addedSchedules} lịch, +${result.addedNotes} ghi chú)."
+            }
+            is DriveSyncResult.Failure -> if (silent) null else result.message
+        }
+        if (statusText != null) {
+            controls.update { it.copy(driveSyncStatus = statusText) }
+        }
+    }
+
+    private fun triggerBackgroundDriveSync() {
+        if (driveAuthManager.getSignedInAccount() == null) return
+        viewModelScope.launch { syncWithGoogleDrive(silent = true) }
     }
 
     fun silentSync(clipboardText: String? = null) {
@@ -229,6 +317,9 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
             runCatching {
                 repository.reloadFromDisk()
                 lanSyncManager.syncWithPeers()
+                if (driveAuthManager.getSignedInAccount() != null) {
+                    syncWithGoogleDrive(silent = true)
+                }
                 if (!clipboardText.isNullOrBlank()) {
                     SyncCodec.decodeSyncPayload(clipboardText)?.let { incoming ->
                         repository.applySyncState(incoming, replaceExisting = false)
@@ -255,6 +346,7 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
                 isImportSheetOpen = false
             )
         }
+        triggerBackgroundDriveSync()
     }
 
     fun saveScheduleOrNote(
@@ -318,14 +410,17 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
                 )
             }
         }
+        triggerBackgroundDriveSync()
     }
 
     fun toggleDone(id: Long) {
         repository.toggleDone(id)
+        triggerBackgroundDriveSync()
     }
 
     fun deleteSchedule(id: Long) {
         repository.deleteSchedule(id)
+        triggerBackgroundDriveSync()
     }
 
     fun pinStickyNote(noteId: Long) {
@@ -336,9 +431,11 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
             targetMonth = current.currentMonth.monthValue,
             targetYear = current.currentMonth.year
         )
+        triggerBackgroundDriveSync()
     }
 
     fun deleteStickyNote(noteId: Long) {
         repository.deleteStickyNote(noteId)
+        triggerBackgroundDriveSync()
     }
 }

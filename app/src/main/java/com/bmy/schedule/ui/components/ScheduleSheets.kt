@@ -1,5 +1,10 @@
 package com.bmy.schedule.ui.components
 
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.google.android.gms.auth.api.signin.GoogleSignIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,14 +33,18 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -575,9 +584,37 @@ private fun ExpressiveCalendarDialog(
 @Composable
 fun ThemePresetBottomSheet(
     currentPreset: ThemePreset,
+    calendarBgPath: String?,
+    calendarBgAlpha: Float,
+    driveAccountEmail: String?,
+    driveSyncStatus: String?,
+    getDriveSignInIntent: () -> Intent,
+    onDriveSignInCompleted: (String?) -> Unit,
+    onTriggerDriveSync: () -> Unit,
+    onSignOutDrive: () -> Unit,
     onSelectPreset: (ThemePreset) -> Unit,
+    onPickCalendarBg: (Uri) -> Unit,
+    onChangeCalendarBgAlpha: (Float) -> Unit,
+    onClearCalendarBg: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            onPickCalendarBg(uri)
+        }
+    }
+
+    val driveSignInLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val account = runCatching {
+            GoogleSignIn.getSignedInAccountFromIntent(result.data).result
+        }.getOrNull()
+        onDriveSignInCompleted(account?.email)
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = Color.White,
@@ -586,6 +623,7 @@ fun ThemePresetBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .navigationBarsPadding()
                 .padding(bottom = 24.dp),
@@ -645,6 +683,212 @@ fun ThemePresetBottomSheet(
                         }
                     }
                 }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+            HorizontalDivider(color = Slate100)
+            Spacer(modifier = Modifier.height(2.dp))
+
+            Text(
+                text = "🖼️ Ảnh nền Calendar (Watermark)",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Slate800
+            )
+            Text(
+                text = "Hỗ trợ ảnh PNG đã xoá nền hoặc ảnh JPG. Ảnh sẽ tự động căn vừa chiều cao lịch.",
+                fontSize = 11.sp,
+                color = Slate500,
+                lineHeight = 16.sp
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    onClick = { imagePickerLauncher.launch("image/*") },
+                    shape = RoundedCornerShape(14.dp),
+                    color = currentPreset.softPillBg,
+                    border = BorderStroke(1.dp, currentPreset.softPillBorder),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(vertical = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Image,
+                            contentDescription = null,
+                            tint = currentPreset.softPillText,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (calendarBgPath == null) "Chọn ảnh nền" else "Đổi ảnh nền",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = currentPreset.softPillText
+                        )
+                    }
+                }
+
+                if (calendarBgPath != null) {
+                    Surface(
+                        onClick = onClearCalendarBg,
+                        shape = RoundedCornerShape(14.dp),
+                        color = Slate100,
+                        border = BorderStroke(1.dp, Slate200)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Xoá ảnh nền",
+                                tint = Slate600,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Xoá ảnh",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Slate600
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (calendarBgPath != null) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Độ đậm watermark",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Slate500
+                        )
+                        Text(
+                            text = "${(calendarBgAlpha * 100).toInt()}%",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = currentPreset.softPillText
+                        )
+                    }
+                    Slider(
+                        value = calendarBgAlpha,
+                        onValueChange = onChangeCalendarBgAlpha,
+                        valueRange = 0.08f..0.50f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = currentPreset.activeDayColor,
+                            activeTrackColor = currentPreset.activeDayColor,
+                            inactiveTrackColor = currentPreset.softPillBorder
+                        )
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+            HorizontalDivider(color = Slate100)
+            Spacer(modifier = Modifier.height(2.dp))
+
+            Text(
+                text = "☁️ Đồng bộ Google Drive (Tuỳ chọn)",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Slate800
+            )
+            Text(
+                text = if (driveAccountEmail == null) {
+                    "Đăng nhập Google Drive để tự động đồng bộ lịch trình giữa nhiều thiết bị (không bắt buộc)."
+                } else {
+                    "Đang kết nối: $driveAccountEmail"
+                },
+                fontSize = 11.sp,
+                color = Slate500,
+                lineHeight = 16.sp
+            )
+
+            if (driveAccountEmail == null) {
+                Surface(
+                    onClick = { driveSignInLauncher.launch(getDriveSignInIntent()) },
+                    shape = RoundedCornerShape(14.dp),
+                    color = currentPreset.softPillBg,
+                    border = BorderStroke(1.dp, currentPreset.softPillBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "🔐 Đăng nhập Google Drive",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = currentPreset.softPillText
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        onClick = onTriggerDriveSync,
+                        shape = RoundedCornerShape(14.dp),
+                        color = currentPreset.softPillBg,
+                        border = BorderStroke(1.dp, currentPreset.softPillBorder),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "🔄 Đồng bộ ngay",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = currentPreset.softPillText
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = onSignOutDrive,
+                        shape = RoundedCornerShape(14.dp),
+                        color = Slate100,
+                        border = BorderStroke(1.dp, Slate200)
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Đăng xuất",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Slate600
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (!driveSyncStatus.isNullOrBlank()) {
+                Text(
+                    text = driveSyncStatus,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = currentPreset.softPillText
+                )
             }
         }
     }
