@@ -431,7 +431,8 @@ fun MonthlyCalendarCard(
     calendarBgAlpha: Float,
     onSelectDay: (Int) -> Unit,
     onToggleIndicatorMode: () -> Unit,
-    onOpenBackgroundPicker: () -> Unit
+    onOpenBackgroundPicker: () -> Unit,
+    onResetBackground: () -> Unit
 ) {
     val eventsByDay = remember(monthSchedules) {
         monthSchedules.groupBy { it.day }
@@ -510,6 +511,27 @@ fun MonthlyCalendarCard(
                                     tint = if (hasWatermark) themePreset.softPillText else Slate600,
                                     modifier = Modifier.size(14.dp)
                                 )
+                            }
+                        }
+
+                        if (hasWatermark) {
+                            Surface(
+                                onClick = onResetBackground,
+                                shape = RoundedCornerShape(50),
+                                color = Slate100,
+                                border = BorderStroke(1.dp, Slate200)
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Reset nền",
+                                        tint = Slate600,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
                             }
                         }
 

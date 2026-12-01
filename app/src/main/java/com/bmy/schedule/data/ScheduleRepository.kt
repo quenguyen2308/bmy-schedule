@@ -43,10 +43,17 @@ class ScheduleRepository(private val storageFile: File) {
 
     fun setCalendarBackground(bytes: ByteArray) {
         runCatching {
-            val targetFile = File(storageFile.parentFile, "calendar_watermark.png")
+            val oldPath = _state.value.calendarBgPath
+            val targetFile = File(
+                storageFile.parentFile,
+                "calendar_watermark_${System.currentTimeMillis()}.png"
+            )
             targetFile.writeBytes(bytes)
             _state.update { it.copy(calendarBgPath = targetFile.absolutePath) }
             persist()
+            if (oldPath != null && oldPath != targetFile.absolutePath) {
+                runCatching { File(oldPath).delete() }
+            }
         }
     }
 
@@ -60,7 +67,7 @@ class ScheduleRepository(private val storageFile: File) {
         runCatching {
             _state.value.calendarBgPath?.let { File(it).delete() }
         }
-        _state.update { it.copy(calendarBgPath = null) }
+        _state.update { it.copy(calendarBgPath = null, calendarBgAlpha = 0.22f) }
         persist()
     }
 

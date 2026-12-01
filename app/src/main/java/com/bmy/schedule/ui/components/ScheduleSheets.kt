@@ -747,13 +747,13 @@ fun ThemePresetBottomSheet(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.DeleteOutline,
-                                contentDescription = "Xoá ảnh nền",
+                                contentDescription = "Reset nền",
                                 tint = Slate600,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Xoá ảnh",
+                                text = "Reset nền",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Slate600

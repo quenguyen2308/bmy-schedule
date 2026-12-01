@@ -138,7 +138,8 @@ fun ScheduleApp(viewModel: ScheduleViewModel = viewModel()) {
                             calendarBgAlpha = uiState.calendarBgAlpha,
                             onSelectDay = viewModel::selectDay,
                             onToggleIndicatorMode = viewModel::toggleIndicatorMode,
-                            onOpenBackgroundPicker = { bgPickerLauncher.launch("image/*") }
+                            onOpenBackgroundPicker = { bgPickerLauncher.launch("image/*") },
+                            onResetBackground = viewModel::clearCalendarBackground
                         )
                     }
 
