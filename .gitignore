@@ -9,4 +9,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+keystore.properties
+*.jks
+*.keystore
 BmySchedule_apk/
