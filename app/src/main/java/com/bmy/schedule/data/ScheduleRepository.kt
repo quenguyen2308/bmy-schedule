@@ -293,7 +293,10 @@ class ScheduleRepository(private val storageFile: File) {
             .filterNot { it.id in allDeletedCategoryIds }
             .forEach { remoteCat ->
                 val existingCat = mergedCategoryMap[remoteCat.id]
-                if (existingCat == null || remoteCat.updatedAt > existingCat.updatedAt) {
+                if (existingCat == null ||
+                    remoteCat.updatedAt > existingCat.updatedAt ||
+                    (existingCat.updatedAt == 0L && remoteCat != existingCat)
+                ) {
                     mergedCategoryMap[remoteCat.id] = remoteCat
                 }
             }

@@ -217,8 +217,7 @@ fun ScheduleApp(viewModel: ScheduleViewModel = viewModel()) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .navigationBarsPadding()
-                        .padding(end = 20.dp, bottom = 20.dp)
+                        .padding(end = 18.dp, bottom = 10.dp)
                         .size(56.dp)
                         .shadow(12.dp, RoundedCornerShape(18.dp), ambientColor = uiState.themePreset.activeDayShadow)
                         .clip(RoundedCornerShape(18.dp))
