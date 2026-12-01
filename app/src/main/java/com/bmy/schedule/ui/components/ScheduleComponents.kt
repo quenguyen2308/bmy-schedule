@@ -616,7 +616,7 @@ fun MonthlyCalendarCard(
                                     Spacer(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(54.dp)
+                                            .height(60.dp)
                                     )
                                 }
                             }
@@ -670,7 +670,7 @@ private fun CalendarDayCell(
             shadowElevation = if (isSelected) 4.dp else 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp)
+                .height(60.dp)
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
@@ -686,17 +686,18 @@ private fun CalendarDayCell(
                 if (hasEvents) {
                     Spacer(modifier = Modifier.height(2.dp))
                     if (indicatorMode == CalendarIndicatorMode.STICKER_EMOJI) {
+                        val emojiSize = if (dayEvents.size == 1) 16.sp else 13.sp
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(1.dp)
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             dayEvents.take(2).forEach { event ->
-                                Text(text = event.category.emoji, fontSize = 10.sp)
+                                Text(text = event.category.emoji, fontSize = emojiSize)
                             }
                             if (dayEvents.size > 2) {
                                 Text(
                                     text = "+${dayEvents.size - 2}",
-                                    fontSize = 9.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = textColor
                                 )
@@ -710,7 +711,7 @@ private fun CalendarDayCell(
                             dayEvents.take(3).forEach { event ->
                                 Box(
                                     modifier = Modifier
-                                        .size(6.dp)
+                                        .size(7.dp)
                                         .clip(CircleShape)
                                         .background(if (isSelected) Color.White else event.category.barColor)
                                 )
@@ -724,7 +725,7 @@ private fun CalendarDayCell(
         if (isSpecial) {
             Text(
                 text = "👑",
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .offset(x = 2.dp, y = (-4).dp)
