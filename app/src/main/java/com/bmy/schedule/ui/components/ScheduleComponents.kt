@@ -7,6 +7,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -14,6 +16,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,6 +72,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -129,26 +133,18 @@ fun BachLocHeaderBar(
                             .padding(4.dp)
                     )
                 }
-                Column {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = themePreset.softPillBg,
-                        border = BorderStroke(1.dp, themePreset.softPillBorder)
-                    ) {
-                        Text(
-                            text = "✿ B M Y ♡",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 1.6.sp,
-                            color = themePreset.softPillText,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(2.dp))
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = themePreset.softPillBg,
+                    border = BorderStroke(1.dp, themePreset.softPillBorder)
+                ) {
                     Text(
-                        text = "Ghi chú lịch trình",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Slate800
+                        text = "✿ B M Y ♡",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.6.sp,
+                        color = themePreset.softPillText,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -330,7 +326,7 @@ fun MonthlyCountdownBanner(
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     BannerArrowButton(
                         icon = Icons.Rounded.ChevronLeft,
@@ -339,9 +335,12 @@ fun MonthlyCountdownBanner(
                     )
                     Text(
                         text = "Tháng ${currentMonth.monthValue}, ${currentMonth.year}",
-                        fontSize = 18.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
+                        color = Color.White,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     BannerArrowButton(
                         icon = Icons.Rounded.ChevronRight,
@@ -430,6 +429,8 @@ fun MonthlyCalendarCard(
     calendarBgPath: String?,
     calendarBgAlpha: Float,
     onSelectDay: (Int) -> Unit,
+    onPrevMonth: () -> Unit,
+    onNextMonth: () -> Unit,
     onToggleIndicatorMode: () -> Unit,
     onOpenBackgroundPicker: () -> Unit
 ) {
@@ -442,19 +443,30 @@ fun MonthlyCalendarCard(
         }
     }
     val hasWatermark = watermarkBitmap != null
-    val daysInMonth = currentMonth.lengthOfMonth()
     val today = remember { LocalDate.now() }
-    // Monday = 1 -> offset 0; Sunday = 7 -> offset 6
-    val firstDayOffset = currentMonth.atDay(1).dayOfWeek.value - 1
-    val totalCells = firstDayOffset + daysInMonth
-    val rows = (totalCells + 6) / 7
+    var dragAccumulated by remember { mutableStateOf(0f) }
 
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = Color.White,
         border = BorderStroke(1.dp, Slate100),
         shadowElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .pointerInput(currentMonth) {
+                detectHorizontalDragGestures(
+                    onDragStart = { dragAccumulated = 0f },
+                    onHorizontalDrag = { _, dragAmount -> dragAccumulated += dragAmount },
+                    onDragEnd = {
+                        if (dragAccumulated > 80f) {
+                            onPrevMonth()
+                        } else if (dragAccumulated < -80f) {
+                            onNextMonth()
+                        }
+                        dragAccumulated = 0f
+                    }
+                )
+            }
     ) {
         Box(
             modifier = Modifier
@@ -480,59 +492,56 @@ fun MonthlyCalendarCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Lịch tháng",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Slate700
-                    )
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Surface(
+                        onClick = onOpenBackgroundPicker,
+                        shape = RoundedCornerShape(50),
+                        color = if (hasWatermark) themePreset.softPillBg else Slate50,
+                        border = BorderStroke(
+                            1.dp,
+                            if (hasWatermark) themePreset.softPillBorder else Slate200
+                        )
                     ) {
-                        Surface(
-                            onClick = onOpenBackgroundPicker,
-                            shape = RoundedCornerShape(50),
-                            color = if (hasWatermark) themePreset.softPillBg else Slate50,
-                            border = BorderStroke(
-                                1.dp,
-                                if (hasWatermark) themePreset.softPillBorder else Slate200
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Image,
+                                contentDescription = "Chọn ảnh nền lịch",
+                                tint = if (hasWatermark) themePreset.softPillText else Slate600,
+                                modifier = Modifier.size(14.dp)
                             )
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Image,
-                                    contentDescription = "Chọn ảnh nền lịch",
-                                    tint = if (hasWatermark) themePreset.softPillText else Slate600,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        }
-
-                        Surface(
-                            onClick = onToggleIndicatorMode,
-                            shape = RoundedCornerShape(50),
-                            color = themePreset.softPillBg,
-                            border = BorderStroke(1.dp, themePreset.softPillBorder)
-                        ) {
                             Text(
-                                text = if (indicatorMode == CalendarIndicatorMode.STICKER_EMOJI) {
-                                    "✨ Kiểu: Sticker Emoji"
-                                } else {
-                                    "🎨 Kiểu: Chấm màu"
-                                },
+                                text = if (hasWatermark) "Đổi ảnh nền" else "Ảnh nền",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = themePreset.softPillText,
+                                color = if (hasWatermark) themePreset.softPillText else Slate600,
                                 maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                softWrap = false
                             )
                         }
+                    }
+
+                    Surface(
+                        onClick = onToggleIndicatorMode,
+                        shape = RoundedCornerShape(50),
+                        color = themePreset.softPillBg,
+                        border = BorderStroke(1.dp, themePreset.softPillBorder)
+                    ) {
+                        Text(
+                            text = if (indicatorMode == CalendarIndicatorMode.STICKER_EMOJI) {
+                                "✨ Kiểu: Sticker Emoji"
+                            } else {
+                                "🎨 Kiểu: Chấm màu"
+                            },
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = themePreset.softPillText,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
                     }
                 }
 
@@ -559,36 +568,54 @@ fun MonthlyCalendarCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (row in 0 until rows) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        for (col in 0 until 7) {
-                            val cellIndex = row * 7 + col
-                            val day = cellIndex - firstDayOffset + 1
-                            if (day in 1..daysInMonth) {
-                                val dayEvents = eventsByDay[day].orEmpty()
-                                CalendarDayCell(
-                                    day = day,
-                                    isSelected = day == selectedDay,
-                                    isToday = currentMonth.year == today.year &&
-                                        currentMonth.monthValue == today.monthValue &&
-                                        day == today.dayOfMonth,
-                                    hasWatermark = hasWatermark,
-                                    dayEvents = dayEvents,
-                                    indicatorMode = indicatorMode,
-                                    themePreset = themePreset,
-                                    onClick = { onSelectDay(day) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            } else {
-                                Spacer(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(54.dp)
-                                )
+            AnimatedContent(
+                targetState = currentMonth,
+                transitionSpec = {
+                    val forward = targetState.isAfter(initialState)
+                    (slideInHorizontally(animationSpec = tween(220)) { width ->
+                        if (forward) width / 3 else -width / 3
+                    } + fadeIn(tween(180))) togetherWith
+                        (slideOutHorizontally(animationSpec = tween(180)) { width ->
+                            if (forward) -width / 3 else width / 3
+                        } + fadeOut(tween(150)))
+                },
+                label = "month_swipe"
+            ) { monthState ->
+                val daysInMonth = monthState.lengthOfMonth()
+                val firstDayOffset = monthState.atDay(1).dayOfWeek.value - 1
+                val rows = (firstDayOffset + daysInMonth + 6) / 7
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (row in 0 until rows) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            for (col in 0 until 7) {
+                                val cellIndex = row * 7 + col
+                                val day = cellIndex - firstDayOffset + 1
+                                if (day in 1..daysInMonth) {
+                                    val dayEvents = eventsByDay[day].orEmpty()
+                                    CalendarDayCell(
+                                        day = day,
+                                        isSelected = day == selectedDay,
+                                        isToday = monthState.year == today.year &&
+                                            monthState.monthValue == today.monthValue &&
+                                            day == today.dayOfMonth,
+                                        hasWatermark = hasWatermark,
+                                        dayEvents = dayEvents,
+                                        indicatorMode = indicatorMode,
+                                        themePreset = themePreset,
+                                        onClick = { onSelectDay(day) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                } else {
+                                    Spacer(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(54.dp)
+                                    )
+                                }
                             }
                         }
                     }

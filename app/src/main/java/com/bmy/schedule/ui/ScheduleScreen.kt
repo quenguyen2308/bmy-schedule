@@ -181,6 +181,8 @@ fun ScheduleApp(viewModel: ScheduleViewModel = viewModel()) {
                             calendarBgPath = uiState.calendarBgPath,
                             calendarBgAlpha = uiState.calendarBgAlpha,
                             onSelectDay = viewModel::selectDay,
+                            onPrevMonth = { viewModel.changeMonth(-1) },
+                            onNextMonth = { viewModel.changeMonth(1) },
                             onToggleIndicatorMode = viewModel::toggleIndicatorMode,
                             onOpenBackgroundPicker = { bgPickerLauncher.launch("image/*") }
                         )
