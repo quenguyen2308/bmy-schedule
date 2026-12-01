@@ -192,7 +192,8 @@ data class ScheduleItem(
     val title: String,
     val time: String,
     val note: String,
-    val done: Boolean
+    val done: Boolean,
+    val updatedAt: Long = id
 )
 
 data class StickyNote(

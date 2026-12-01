@@ -87,4 +87,33 @@ class ScheduleRepositoryTest {
         reloaded.deleteCategory(created.id)
         assertEquals(initialCount, reloaded.state.value.categories.size)
     }
+
+    @Test
+    fun applySyncState_renamingScheduleDoesNotDuplicateOldTitle() {
+        val file = tempFolder.newFile("test_rename_sync.json").apply { delete() }
+        val repo = ScheduleRepository(file)
+
+        repo.addSchedule(
+            day = 10,
+            month = 12,
+            year = 2026,
+            category = ScheduleCategory.BROADCAST,
+            title = "Tên cũ",
+            note = ""
+        )
+        val original = repo.state.value.schedules.single()
+        val staleRemoteCopy = repo.state.value.copy(
+            schedules = listOf(original.copy(updatedAt = original.id))
+        )
+
+        // Rename locally (bumps updatedAt)
+        repo.updateSchedule(original.copy(title = "Tên mới"))
+        assertEquals(1, repo.state.value.schedules.size)
+
+        // Syncing with stale remote copy having old title must NOT re-add "Tên cũ"
+        val merge = repo.applySyncState(staleRemoteCopy, replaceExisting = false)
+        assertEquals(0, merge.addedSchedules)
+        assertEquals(1, repo.state.value.schedules.size)
+        assertEquals("Tên mới", repo.state.value.schedules.single().title)
+    }
 }

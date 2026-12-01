@@ -79,8 +79,9 @@ class ScheduleRepository(private val storageFile: File) {
         title: String,
         note: String
     ) {
+        val now = System.currentTimeMillis()
         val newItem = ScheduleItem(
-            id = System.currentTimeMillis(),
+            id = now,
             day = day,
             month = month,
             year = year,
@@ -88,26 +89,29 @@ class ScheduleRepository(private val storageFile: File) {
             title = title.trim(),
             time = "",
             note = note.trim(),
-            done = false
+            done = false,
+            updatedAt = now
         )
         _state.update { it.copy(schedules = it.schedules + newItem) }
         persist()
     }
 
     fun updateSchedule(updated: ScheduleItem) {
+        val bumped = updated.copy(updatedAt = System.currentTimeMillis())
         _state.update { current ->
             current.copy(
-                schedules = current.schedules.map { if (it.id == updated.id) updated else it }
+                schedules = current.schedules.map { if (it.id == bumped.id) bumped else it }
             )
         }
         persist()
     }
 
     fun toggleDone(id: Long) {
+        val now = System.currentTimeMillis()
         _state.update { current ->
             current.copy(
                 schedules = current.schedules.map {
-                    if (it.id == id) it.copy(done = !it.done) else it
+                    if (it.id == id) it.copy(done = !it.done, updatedAt = now) else it
                 }
             )
         }
@@ -281,21 +285,39 @@ class ScheduleRepository(private val storageFile: File) {
         val survivingLocalSchedules = current.schedules.filterNot { it.id in allDeletedScheduleIds }
         val survivingLocalNotes = current.stickyNotes.filterNot { it.id in allDeletedNoteIds }
 
+        val mergedById = linkedMapOf<Long, ScheduleItem>()
+        for (local in survivingLocalSchedules) {
+            mergedById[local.id] = local
+        }
+
         val existingScheduleKeys = survivingLocalSchedules.map {
             "${it.year}-${it.month}-${it.day}-${it.title.trim().lowercase()}"
         }.toHashSet()
+
+        var addedSchedulesCount = 0
+        for (remote in incoming.schedules) {
+            if (remote.id in allDeletedScheduleIds) continue
+            val existingSameId = mergedById[remote.id]
+            if (existingSameId != null) {
+                if (remote.updatedAt > existingSameId.updatedAt) {
+                    mergedById[remote.id] = remote
+                }
+            } else {
+                val key = "${remote.year}-${remote.month}-${remote.day}-${remote.title.trim().lowercase()}"
+                if (existingScheduleKeys.add(key)) {
+                    mergedById[remote.id] = remote
+                    addedSchedulesCount++
+                }
+            }
+        }
+
+        val localNoteIds = survivingLocalNotes.map { it.id }.toHashSet()
         val existingNoteKeys = survivingLocalNotes.map {
             "${it.year}-${it.month}-${it.title.trim().lowercase()}"
         }.toHashSet()
 
-        val newSchedules = incoming.schedules
-            .filterNot { it.id in allDeletedScheduleIds }
-            .filter {
-                val key = "${it.year}-${it.month}-${it.day}-${it.title.trim().lowercase()}"
-                existingScheduleKeys.add(key)
-            }
         val newNotes = incoming.stickyNotes
-            .filterNot { it.id in allDeletedNoteIds }
+            .filterNot { it.id in allDeletedNoteIds || it.id in localNoteIds }
             .filter {
                 val key = "${it.year}-${it.month}-${it.title.trim().lowercase()}"
                 existingNoteKeys.add(key)
@@ -304,7 +326,7 @@ class ScheduleRepository(private val storageFile: File) {
         _state.update {
             it.copy(
                 categories = mergedCategories,
-                schedules = survivingLocalSchedules + newSchedules,
+                schedules = mergedById.values.toList(),
                 stickyNotes = newNotes + survivingLocalNotes,
                 deletedScheduleIds = allDeletedScheduleIds,
                 deletedNoteIds = allDeletedNoteIds
@@ -312,7 +334,7 @@ class ScheduleRepository(private val storageFile: File) {
         }
         persist()
         return SyncMergeResult(
-            addedSchedules = newSchedules.size,
+            addedSchedules = addedSchedulesCount,
             addedNotes = newNotes.size
         )
     }
@@ -384,6 +406,7 @@ class ScheduleRepository(private val storageFile: File) {
                         put("time", item.time)
                         put("note", item.note)
                         put("done", item.done)
+                        put("updatedAt", item.updatedAt)
                     }
                 )
             }
@@ -443,9 +466,10 @@ class ScheduleRepository(private val storageFile: File) {
             val schedulesArr = root.optJSONArray("schedules") ?: JSONArray()
             for (i in 0 until schedulesArr.length()) {
                 val obj = schedulesArr.getJSONObject(i)
+                val itemId = obj.getLong("id")
                 schedules.add(
                     ScheduleItem(
-                        id = obj.getLong("id"),
+                        id = itemId,
                         day = obj.getInt("day"),
                         month = obj.getInt("month"),
                         year = obj.optInt("year", 2026),
@@ -453,7 +477,8 @@ class ScheduleRepository(private val storageFile: File) {
                         title = obj.getString("title"),
                         time = obj.optString("time", ""),
                         note = obj.optString("note", ""),
-                        done = obj.optBoolean("done", false)
+                        done = obj.optBoolean("done", false),
+                        updatedAt = obj.optLong("updatedAt", itemId)
                     )
                 )
             }
