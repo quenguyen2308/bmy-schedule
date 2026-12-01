@@ -64,6 +64,9 @@ android {
         compose = true
     }
     packaging {
+        jniLibs {
+            keepDebugSymbols += "**/libandroidx.graphics.path.so"
+        }
         resources {
             excludes += setOf(
                 "META-INF/INDEX.LIST",
