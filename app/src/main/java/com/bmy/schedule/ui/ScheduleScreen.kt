@@ -94,7 +94,7 @@ fun ScheduleApp(viewModel: ScheduleViewModel = viewModel()) {
             viewModel.onDriveAuthorizationResult(
                 accessToken = null,
                 email = null,
-                errorMessage = "Đã huỷ cấp quyền Google Drive."
+                errorMessage = "Không thể cấp quyền Drive (kiểm tra đã thêm com.bmy.schedule + SHA-1 lên Google Cloud Console chưa)."
             )
         }
     }
