@@ -1,7 +1,7 @@
 package com.bmy.schedule.ui
 
 import android.app.Application
-import android.content.Intent
+import android.app.PendingIntent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -56,7 +56,7 @@ data class ScheduleUiState(
     val isSyncing: Boolean = false,
     val driveAccountEmail: String? = null,
     val driveSyncStatus: String? = null,
-    val pendingDriveConsentIntent: Intent? = null
+    val pendingDriveResolution: PendingIntent? = null
 )
 
 private data class ViewControls(
@@ -72,7 +72,7 @@ private data class ViewControls(
     val isSyncing: Boolean = false,
     val driveAccountEmail: String? = null,
     val driveSyncStatus: String? = null,
-    val pendingDriveConsentIntent: Intent? = null
+    val pendingDriveResolution: PendingIntent? = null
 )
 
 class ScheduleViewModel(application: Application) : AndroidViewModel(application) {
@@ -81,17 +81,13 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
     private val lanSyncManager = LanSyncManager(repository)
     private val driveAuthManager = DriveAuthManager(application)
     private val driveSyncDataSource = DriveSyncDataSource(driveAuthManager)
-    private val controls = MutableStateFlow(
-        ViewControls(driveAccountEmail = driveAuthManager.getSignedInAccount()?.email)
-    )
+    private val controls = MutableStateFlow(ViewControls())
 
     init {
         lanSyncManager.startServer()
         viewModelScope.launch {
             runCatching { lanSyncManager.syncWithPeers() }
-            if (driveAuthManager.getSignedInAccount() != null) {
-                syncWithGoogleDrive(silent = true)
-            }
+            syncWithGoogleDrive(silent = true, allowPrompt = false)
         }
     }
 
@@ -160,7 +156,7 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
             isSyncing = ctrl.isSyncing,
             driveAccountEmail = ctrl.driveAccountEmail,
             driveSyncStatus = ctrl.driveSyncStatus,
-            pendingDriveConsentIntent = ctrl.pendingDriveConsentIntent
+            pendingDriveResolution = ctrl.pendingDriveResolution
         )
     }.stateIn(
         scope = viewModelScope,
@@ -268,66 +264,65 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
         triggerBackgroundDriveSync()
     }
 
-    fun getDriveSignInIntent(): Intent = driveAuthManager.client.signInIntent
-
-    fun onDriveSignInCompleted(email: String?, errorCode: Int? = null) {
-        val resolved = email ?: driveAuthManager.getSignedInAccount()?.email
-        if (resolved != null) {
-            controls.update { it.copy(driveAccountEmail = resolved, driveSyncStatus = "Đang đồng bộ...") }
-            viewModelScope.launch { syncWithGoogleDrive(silent = false) }
-        } else {
-            val msg = when (errorCode) {
-                10 -> "Lỗi cấu hình OAuth (code 10): SHA-1 của máy/app chưa được đăng ký trên Google Cloud Console."
-                7 -> "Lỗi kết nối mạng. Vui lòng kiểm tra Internet."
-                12501 -> "Đã huỷ đăng nhập Google Drive."
-                else -> if (errorCode != null) {
-                    "Đăng nhập Google Drive thất bại (mã $errorCode)."
-                } else {
-                    "Đăng nhập Google Drive chưa hoàn tất."
-                }
-            }
-            controls.update { it.copy(driveSyncStatus = msg) }
+    fun requestDriveAuthorizeAndSync() {
+        controls.update { it.copy(driveSyncStatus = "Đang kết nối Google Drive...") }
+        viewModelScope.launch {
+            syncWithGoogleDrive(silent = false, allowPrompt = true)
         }
     }
 
-    fun consumePendingConsentIntent() {
-        controls.update { it.copy(pendingDriveConsentIntent = null) }
+    fun onDriveAuthorizationResult(accessToken: String?, email: String?, errorMessage: String?) {
+        if (!accessToken.isNullOrEmpty()) {
+            driveAuthManager.setSession(accessToken, email)
+            controls.update {
+                it.copy(
+                    driveAccountEmail = email ?: "Đã kết nối Drive",
+                    driveSyncStatus = "Đang đồng bộ..."
+                )
+            }
+            viewModelScope.launch { syncWithGoogleDrive(silent = false, allowPrompt = false) }
+        } else {
+            controls.update {
+                it.copy(driveSyncStatus = errorMessage ?: "Không thể xác thực Google Drive.")
+            }
+        }
     }
 
-    fun onDriveConsentGranted() {
-        viewModelScope.launch { syncWithGoogleDrive(silent = false) }
+    fun consumePendingResolution() {
+        controls.update { it.copy(pendingDriveResolution = null) }
     }
 
     fun signOutGoogleDrive() {
-        driveAuthManager.client.signOut().addOnCompleteListener {
-            controls.update {
-                it.copy(driveAccountEmail = null, driveSyncStatus = "Đã đăng xuất Google Drive.")
-            }
+        driveAuthManager.clearSession()
+        controls.update {
+            it.copy(driveAccountEmail = null, driveSyncStatus = "Đã ngắt kết nối Google Drive.")
         }
     }
 
     fun triggerManualDriveSync() {
-        viewModelScope.launch { syncWithGoogleDrive(silent = false) }
+        viewModelScope.launch { syncWithGoogleDrive(silent = false, allowPrompt = true) }
     }
 
-    private suspend fun syncWithGoogleDrive(silent: Boolean) {
-        val result = driveSyncDataSource.sync(repository)
+    private suspend fun syncWithGoogleDrive(silent: Boolean, allowPrompt: Boolean) {
+        val result = driveSyncDataSource.sync(repository, allowPrompt = allowPrompt)
         when (result) {
             DriveSyncResult.NotSignedIn -> {
-                if (!silent) controls.update { it.copy(driveSyncStatus = "Chưa đăng nhập Google Drive.") }
+                if (!silent) controls.update { it.copy(driveSyncStatus = "Chưa kết nối Google Drive.") }
             }
-            is DriveSyncResult.NeedsConsent -> {
-                if (!silent) {
-                    controls.update { it.copy(pendingDriveConsentIntent = result.intent) }
-                }
+            is DriveSyncResult.NeedsResolution -> {
+                controls.update { it.copy(pendingDriveResolution = result.pendingIntent) }
             }
             is DriveSyncResult.Success -> {
-                if (!silent) {
-                    controls.update {
-                        it.copy(
-                            driveSyncStatus = "Đã đồng bộ Drive (+${result.addedSchedules} lịch, +${result.addedNotes} ghi chú)."
-                        )
-                    }
+                val email = driveAuthManager.cachedEmail ?: "Đã kết nối Drive"
+                controls.update {
+                    it.copy(
+                        driveAccountEmail = email,
+                        driveSyncStatus = if (silent) {
+                            it.driveSyncStatus
+                        } else {
+                            "Đã đồng bộ Drive (+${result.addedSchedules} lịch, +${result.addedNotes} ghi chú)."
+                        }
+                    )
                 }
             }
             is DriveSyncResult.Failure -> {
@@ -337,8 +332,7 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun triggerBackgroundDriveSync() {
-        if (driveAuthManager.getSignedInAccount() == null) return
-        viewModelScope.launch { syncWithGoogleDrive(silent = true) }
+        viewModelScope.launch { syncWithGoogleDrive(silent = true, allowPrompt = false) }
     }
 
     fun silentSync(clipboardText: String? = null) {
@@ -348,9 +342,7 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
             runCatching {
                 repository.reloadFromDisk()
                 lanSyncManager.syncWithPeers()
-                if (driveAuthManager.getSignedInAccount() != null) {
-                    syncWithGoogleDrive(silent = true)
-                }
+                syncWithGoogleDrive(silent = true, allowPrompt = false)
                 if (!clipboardText.isNullOrBlank()) {
                     SyncCodec.decodeSyncPayload(clipboardText)?.let { incoming ->
                         repository.applySyncState(incoming, replaceExisting = false)

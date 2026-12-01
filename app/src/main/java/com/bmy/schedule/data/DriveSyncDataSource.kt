@@ -1,8 +1,8 @@
 package com.bmy.schedule.data
 
-import android.content.Intent
+import android.app.PendingIntent
 import android.util.Log
-import com.google.api.client.googleapis.extensions.android.gms.auth.UserRecoverableAuthIOException
+import com.google.api.client.googleapis.json.GoogleJsonResponseException
 import com.google.api.client.http.ByteArrayContent
 import com.google.api.services.drive.Drive
 import com.google.api.services.drive.model.File as DriveFile
@@ -11,21 +11,32 @@ import kotlinx.coroutines.withContext
 
 sealed interface DriveSyncResult {
     data object NotSignedIn : DriveSyncResult
-    data class NeedsConsent(val intent: Intent) : DriveSyncResult
+    data class NeedsResolution(val pendingIntent: PendingIntent) : DriveSyncResult
     data class Success(val addedSchedules: Int, val addedNotes: Int) : DriveSyncResult
     data class Failure(val message: String) : DriveSyncResult
 }
 
 class DriveSyncDataSource(private val authManager: DriveAuthManager) {
 
-    private fun drive(): Drive? {
-        val account = authManager.getSignedInAccount() ?: return null
-        return authManager.buildDriveService(account)
-    }
+    suspend fun sync(
+        repository: ScheduleRepository,
+        allowPrompt: Boolean = false
+    ): DriveSyncResult = withContext(Dispatchers.IO) {
+        val authState = authManager.authorizeBlocking(silentOnly = !allowPrompt)
+        val token = when (authState) {
+            is DriveAuthState.Authorized -> authState.accessToken
+            is DriveAuthState.NeedsResolution -> return@withContext DriveSyncResult.NeedsResolution(authState.pendingIntent)
+            is DriveAuthState.Error -> {
+                return@withContext if (allowPrompt) {
+                    DriveSyncResult.Failure(authState.message)
+                } else {
+                    DriveSyncResult.NotSignedIn
+                }
+            }
+        }
 
-    suspend fun sync(repository: ScheduleRepository): DriveSyncResult = withContext(Dispatchers.IO) {
-        val drive = drive() ?: return@withContext DriveSyncResult.NotSignedIn
         runCatching {
+            val drive = authManager.buildDriveService(token)
             val existingFileId = findFileId(drive, SYNC_FILENAME)
             var mergeResult = SyncMergeResult(0, 0)
 
@@ -57,12 +68,11 @@ class DriveSyncDataSource(private val authManager: DriveAuthManager) {
                 addedNotes = mergeResult.addedNotes
             )
         }.getOrElse { e ->
-            if (e is UserRecoverableAuthIOException) {
-                DriveSyncResult.NeedsConsent(e.intent)
-            } else {
-                Log.w(TAG, "Google Drive sync failed: ${e.message}", e)
-                DriveSyncResult.Failure(e.localizedMessage ?: "Lỗi đồng bộ Google Drive")
+            if (e is GoogleJsonResponseException && e.statusCode == 401) {
+                authManager.clearSession()
             }
+            Log.w(TAG, "Google Drive sync failed: ${e.message}", e)
+            DriveSyncResult.Failure(e.localizedMessage ?: "Lỗi đồng bộ Google Drive")
         }
     }
 

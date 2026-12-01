@@ -1,7 +1,9 @@
 package com.bmy.schedule.ui
 
+import android.app.Activity
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,6 +37,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,13 +53,13 @@ import com.bmy.schedule.ui.components.StickyNotesCarousel
 import com.bmy.schedule.ui.components.ThemePresetBottomSheet
 import com.bmy.schedule.ui.theme.AppBackground
 import com.bmy.schedule.ui.theme.BmyScheduleTheme
-import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.auth.api.identity.Identity
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScheduleApp(viewModel: ScheduleViewModel = viewModel()) {
     val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val pullState = rememberPullToRefreshState()
     val bgPickerLauncher = rememberLauncherForActivityResult(
@@ -66,29 +69,42 @@ fun ScheduleApp(viewModel: ScheduleViewModel = viewModel()) {
             viewModel.setCalendarBackground(uri)
         }
     }
-    val driveSignInLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
+    val driveAuthLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
-        val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
-        try {
-            val account = task.getResult(ApiException::class.java)
-            viewModel.onDriveSignInCompleted(account.email, errorCode = null)
-        } catch (e: ApiException) {
-            viewModel.onDriveSignInCompleted(null, errorCode = e.statusCode)
-        } catch (_: Exception) {
-            viewModel.onDriveSignInCompleted(null, errorCode = -1)
+        if (result.resultCode == Activity.RESULT_OK) {
+            try {
+                val authResult = Identity.getAuthorizationClient(context)
+                    .getAuthorizationResultFromIntent(result.data)
+                val token = authResult.accessToken
+                val account = authResult.toGoogleSignInAccount()
+                viewModel.onDriveAuthorizationResult(
+                    accessToken = token,
+                    email = account?.email,
+                    errorMessage = null
+                )
+            } catch (e: Exception) {
+                viewModel.onDriveAuthorizationResult(
+                    accessToken = null,
+                    email = null,
+                    errorMessage = "Không thể xác thực Google Drive (${e.localizedMessage})."
+                )
+            }
+        } else {
+            viewModel.onDriveAuthorizationResult(
+                accessToken = null,
+                email = null,
+                errorMessage = "Đã huỷ cấp quyền Google Drive."
+            )
         }
     }
-    val driveConsentLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) {
-        viewModel.onDriveConsentGranted()
-    }
 
-    LaunchedEffect(uiState.pendingDriveConsentIntent) {
-        val intent = uiState.pendingDriveConsentIntent ?: return@LaunchedEffect
-        viewModel.consumePendingConsentIntent()
-        runCatching { driveConsentLauncher.launch(intent) }
+    LaunchedEffect(uiState.pendingDriveResolution) {
+        val pending = uiState.pendingDriveResolution ?: return@LaunchedEffect
+        viewModel.consumePendingResolution()
+        runCatching {
+            driveAuthLauncher.launch(IntentSenderRequest.Builder(pending.intentSender).build())
+        }
     }
 
     BmyScheduleTheme(preset = uiState.themePreset) {
@@ -237,11 +253,7 @@ fun ScheduleApp(viewModel: ScheduleViewModel = viewModel()) {
                     calendarBgAlpha = uiState.calendarBgAlpha,
                     driveAccountEmail = uiState.driveAccountEmail,
                     driveSyncStatus = uiState.driveSyncStatus,
-                    onRequestDriveSignIn = {
-                        runCatching {
-                            driveSignInLauncher.launch(viewModel.getDriveSignInIntent())
-                        }
-                    },
+                    onRequestDriveSignIn = viewModel::requestDriveAuthorizeAndSync,
                     onTriggerDriveSync = viewModel::triggerManualDriveSync,
                     onSignOutDrive = viewModel::signOutGoogleDrive,
                     onSelectPreset = viewModel::setThemePreset,
