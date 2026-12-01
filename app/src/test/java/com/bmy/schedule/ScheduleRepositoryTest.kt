@@ -21,9 +21,18 @@ class ScheduleRepositoryTest {
         val repo = ScheduleRepository(file)
 
         val initial = repo.state.value
-        assertTrue(initial.schedules.isNotEmpty())
-        assertTrue(initial.stickyNotes.isNotEmpty())
+        assertTrue(initial.schedules.isEmpty())
+        assertTrue(initial.stickyNotes.isEmpty())
         assertEquals(ThemePreset.PEACH, initial.themePreset)
+
+        // Add sticky note & new schedule
+        repo.addStickyNote(
+            month = 12,
+            year = 2026,
+            category = ScheduleCategory.BROADCAST,
+            title = "Phim mới lên sóng"
+        )
+        assertEquals(1, repo.state.value.stickyNotes.size)
 
         // Add new schedule
         repo.addSchedule(

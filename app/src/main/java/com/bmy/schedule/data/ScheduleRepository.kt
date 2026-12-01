@@ -263,12 +263,23 @@ class ScheduleRepository(private val storageFile: File) {
     private fun loadOrSeed(): ScheduleStoreState {
         if (storageFile.exists()) {
             runCatching {
-                return deserialize(storageFile.readText())
+                val raw = storageFile.readText()
+                val parsed = deserialize(raw)
+                val root = JSONObject(raw)
+                if (!root.optBoolean("mockupCleared", false)) {
+                    val cleaned = parsed.copy(
+                        schedules = parsed.schedules.filterNot { it.id in 1L..6L },
+                        stickyNotes = parsed.stickyNotes.filterNot { it.id in 101L..103L }
+                    )
+                    runCatching { storageFile.writeText(serialize(cleaned)) }
+                    return cleaned
+                }
+                return parsed
             }
         }
-        val seeded = defaultSeedState()
-        runCatching { storageFile.writeText(serialize(seeded)) }
-        return seeded
+        val emptyState = defaultSeedState()
+        runCatching { storageFile.writeText(serialize(emptyState)) }
+        return emptyState
     }
 
     private fun persist() {
@@ -281,6 +292,7 @@ class ScheduleRepository(private val storageFile: File) {
     companion object {
         fun serialize(state: ScheduleStoreState): String {
             val root = JSONObject()
+            root.put("mockupCleared", true)
             root.put("themePreset", state.themePreset.id)
 
             val catsArr = JSONArray()
@@ -402,100 +414,9 @@ class ScheduleRepository(private val storageFile: File) {
 
         fun defaultSeedState(): ScheduleStoreState = ScheduleStoreState(
             themePreset = ThemePreset.PEACH,
-            schedules = listOf(
-                ScheduleItem(
-                    id = 1L,
-                    day = 2,
-                    month = 12,
-                    year = 2026,
-                    category = ScheduleCategory.MAGAZINE,
-                    title = "Chụp bìa tạp chí Harper’s BAZAAR",
-                    time = "14:00",
-                    note = "Studio Thượng Hải - concept mùa đông",
-                    done = true
-                ),
-                ScheduleItem(
-                    id = 2L,
-                    day = 5,
-                    month = 12,
-                    year = 2026,
-                    category = ScheduleCategory.CONCERT,
-                    title = "Đêm hội Gào Thét iQIYI 2026",
-                    time = "19:30",
-                    note = "Thảm đỏ lúc 17:30, nhớ canh link livestream",
-                    done = false
-                ),
-                ScheduleItem(
-                    id = 3L,
-                    day = 5,
-                    month = 12,
-                    year = 2026,
-                    category = ScheduleCategory.LIVE,
-                    title = "Livestream hậu trường thảm đỏ",
-                    time = "17:00",
-                    note = "Weibo Live chính thức của phòng làm việc",
-                    done = false
-                ),
-                ScheduleItem(
-                    id = 4L,
-                    day = 14,
-                    month = 12,
-                    year = 2026,
-                    category = ScheduleCategory.FILMING,
-                    title = "Ghi hình Keep Running bản đặc biệt",
-                    time = "09:00",
-                    note = "Địa điểm: Cáp Nhĩ Tân",
-                    done = false
-                ),
-                ScheduleItem(
-                    id = 5L,
-                    day = 19,
-                    month = 12,
-                    year = 2026,
-                    category = ScheduleCategory.MAGAZINE,
-                    title = "Sự kiện thương hiệu Jimmy Choo",
-                    time = "15:30",
-                    note = "Check-in thảm đỏ & phỏng vấn ngắn",
-                    done = false
-                ),
-                ScheduleItem(
-                    id = 6L,
-                    day = 23,
-                    month = 12,
-                    year = 2026,
-                    category = ScheduleCategory.BIRTHDAY,
-                    title = "Kỷ niệm debut & Fanmeeting ấm cúng",
-                    time = "20:00",
-                    note = "Chuẩn bị project chúc mừng BMY 🍍",
-                    done = false
-                )
-            ),
-            stickyNotes = listOf(
-                StickyNote(
-                    id = 101L,
-                    month = 12,
-                    year = 2026,
-                    category = ScheduleCategory.BROADCAST,
-                    title = "Phim mới dự kiến lên sóng tuần 3",
-                    colorIndex = 0
-                ),
-                StickyNote(
-                    id = 102L,
-                    month = 12,
-                    year = 2026,
-                    category = ScheduleCategory.MAGAZINE,
-                    title = "Bộ ảnh tạp chí cuối năm đang chờ lịch phát hành",
-                    colorIndex = 1
-                ),
-                StickyNote(
-                    id = 103L,
-                    month = 12,
-                    year = 2026,
-                    category = ScheduleCategory.LIVE,
-                    title = "Livestream giao lưu cùng Bạch Nhung cuối tháng",
-                    colorIndex = 2
-                )
-            )
+            categories = ScheduleCategory.defaults(),
+            schedules = emptyList(),
+            stickyNotes = emptyList()
         )
     }
 }
