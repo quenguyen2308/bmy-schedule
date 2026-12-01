@@ -1,0 +1,828 @@
+package com.bmy.schedule.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.bmy.schedule.data.ScheduleTextImporter
+import com.bmy.schedule.model.ScheduleCategory
+import com.bmy.schedule.model.ScheduleItem
+import com.bmy.schedule.model.ThemePreset
+import com.bmy.schedule.ui.theme.Slate100
+import com.bmy.schedule.ui.theme.Slate200
+import com.bmy.schedule.ui.theme.Slate400
+import com.bmy.schedule.ui.theme.Slate50
+import com.bmy.schedule.ui.theme.Slate500
+import com.bmy.schedule.ui.theme.Slate600
+import com.bmy.schedule.ui.theme.Slate700
+import com.bmy.schedule.ui.theme.Slate800
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddEditScheduleBottomSheet(
+    currentMonth: YearMonth,
+    selectedDay: Int,
+    editingItem: ScheduleItem?,
+    themePreset: ThemePreset,
+    onDismiss: () -> Unit,
+    onSave: (
+        title: String,
+        selectedDate: LocalDate,
+        isUndated: Boolean,
+        category: ScheduleCategory,
+        note: String
+    ) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val initialDate = remember(editingItem, currentMonth, selectedDay) {
+        if (editingItem != null) {
+            LocalDate.of(editingItem.year, editingItem.month, editingItem.day)
+        } else {
+            LocalDate.of(
+                currentMonth.year,
+                currentMonth.monthValue,
+                selectedDay.coerceIn(1, currentMonth.lengthOfMonth())
+            )
+        }
+    }
+
+    var title by remember(editingItem) { mutableStateOf(editingItem?.title.orEmpty()) }
+    var pickedDate by remember(initialDate) { mutableStateOf(initialDate) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var isUndated by remember(editingItem) { mutableStateOf(false) }
+    var selectedCategory by remember(editingItem) {
+        mutableStateOf(editingItem?.category ?: ScheduleCategory.BROADCAST)
+    }
+    var noteText by remember(editingItem) { mutableStateOf(editingItem?.note.orEmpty()) }
+
+    val dateFormatter = remember { DateTimeFormatter.ofPattern("dd/MM/yyyy") }
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = themePreset.activeDayColor,
+        unfocusedBorderColor = Slate200,
+        focusedContainerColor = Color.White,
+        unfocusedContainerColor = Color.White
+    )
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = if (editingItem == null) {
+                    "✨ Thêm lịch trình BMY 🍍"
+                } else {
+                    "✏️ Chỉnh sửa lịch trình"
+                },
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Slate800
+            )
+
+            Column {
+                Text(
+                    text = "Tên sự kiện / Lịch trình",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Slate500
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    placeholder = { Text("VD: Phát sóng tập đặc biệt, Livestream...", fontSize = 13.sp) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            if (!isUndated) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Ngày diễn ra",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Slate500
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Surface(
+                        onClick = { showDatePicker = true },
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color.White,
+                        border = BorderStroke(1.dp, Slate200),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CalendarMonth,
+                                    contentDescription = "Chọn ngày từ lịch",
+                                    tint = themePreset.activeDayColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = pickedDate.format(dateFormatter),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Slate800
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = themePreset.softPillBg,
+                                border = BorderStroke(1.dp, themePreset.softPillBorder)
+                            ) {
+                                Text(
+                                    text = "Chọn lịch",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = themePreset.softPillText,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (editingItem == null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { isUndated = !isUndated }
+                ) {
+                    Checkbox(
+                        checked = isUndated,
+                        onCheckedChange = { isUndated = it },
+                        colors = CheckboxDefaults.colors(checkedColor = themePreset.activeDayColor)
+                    )
+                    Text(
+                        text = "Chưa chốt ngày cụ thể (Lưu vào Sticky Note tháng)",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Slate600
+                    )
+                }
+            }
+
+            Column {
+                Text(
+                    text = "Phân loại hoạt động",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Slate500
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                val rows = ScheduleCategory.entries.chunked(3)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rows.forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowItems.forEach { cat ->
+                                val active = cat == selectedCategory
+                                Surface(
+                                    onClick = { selectedCategory = cat },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (active) themePreset.softPillBg else Color.White,
+                                    border = BorderStroke(
+                                        width = if (active) 1.5.dp else 1.dp,
+                                        color = if (active) themePreset.activeDayColor else Slate200
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp)) {
+                                        Text(text = cat.emoji, fontSize = 16.sp)
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Text(
+                                            text = cat.shortLabel,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (active) themePreset.softPillText else Slate600,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!isUndated) {
+                Column {
+                    Text(
+                        text = "Ghi chú cá nhân / Link nguồn",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Slate500
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = noteText,
+                        onValueChange = { noteText = it },
+                        placeholder = { Text("Link Weibo/YouTube, lưu ý săn vé...", fontSize = 13.sp) },
+                        minLines = 2,
+                        maxLines = 3,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            val canSave = title.isNotBlank()
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        if (canSave) {
+                            Brush.horizontalGradient(themePreset.fabGradient)
+                        } else {
+                            Brush.horizontalGradient(listOf(Slate200, Slate200))
+                        }
+                    )
+                    .clickable(enabled = canSave) {
+                        onSave(title, pickedDate, isUndated, selectedCategory, noteText)
+                    }
+                    .padding(vertical = 15.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (editingItem == null) "Lưu vào lịch tháng" else "Cập nhật lịch trình",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (canSave) Color.White else Slate500
+                )
+            }
+        }
+    }
+
+    if (showDatePicker) {
+        ExpressiveCalendarDialog(
+            initialDate = pickedDate,
+            themePreset = themePreset,
+            onSelectDate = { newDate ->
+                pickedDate = newDate
+                showDatePicker = false
+            },
+            onDismiss = { showDatePicker = false }
+        )
+    }
+}
+
+@Composable
+private fun ExpressiveCalendarDialog(
+    initialDate: LocalDate,
+    themePreset: ThemePreset,
+    onSelectDate: (LocalDate) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var displayMonth by remember(initialDate) {
+        mutableStateOf(YearMonth.of(initialDate.year, initialDate.monthValue))
+    }
+    val today = remember { LocalDate.now() }
+    val daysInMonth = displayMonth.lengthOfMonth()
+    val firstDayOffset = displayMonth.atDay(1).dayOfWeek.value - 1
+    val rows = (firstDayOffset + daysInMonth + 6) / 7
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = Color.White,
+            border = BorderStroke(1.dp, Slate100),
+            shadowElevation = 12.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                // Gradient Month Header matching main banner
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Brush.linearGradient(themePreset.bannerGradient))
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            onClick = { displayMonth = displayMonth.minusMonths(1) },
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.22f),
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronLeft,
+                                    contentDescription = "Tháng trước",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "Tháng ${displayMonth.monthValue}, ${displayMonth.year}",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = "Chạm để chọn ngày",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White.copy(alpha = 0.85f)
+                            )
+                        }
+
+                        Surface(
+                            onClick = { displayMonth = displayMonth.plusMonths(1) },
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.22f),
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = "Tháng sau",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                val dayHeaders = listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN")
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    dayHeaders.forEachIndexed { idx, label ->
+                        val textColor = when (idx) {
+                            5 -> Color(0xFFFB7185)
+                            6 -> Color(0xFFF43F5E)
+                            else -> Slate400
+                        }
+                        Text(
+                            text = label,
+                            modifier = Modifier.weight(1f),
+                            textAlign = TextAlign.Center,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = textColor
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (row in 0 until rows) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            for (col in 0 until 7) {
+                                val day = row * 7 + col - firstDayOffset + 1
+                                if (day in 1..daysInMonth) {
+                                    val cellDate = displayMonth.atDay(day)
+                                    val isSelected = cellDate == initialDate
+                                    val isToday = cellDate == today
+
+                                    Surface(
+                                        onClick = { onSelectDate(cellDate) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = when {
+                                            isSelected -> themePreset.activeDayColor
+                                            isToday -> themePreset.softPillBg
+                                            else -> Slate50
+                                        },
+                                        border = when {
+                                            !isSelected && isToday -> BorderStroke(1.dp, themePreset.softPillBorder)
+                                            else -> null
+                                        },
+                                        shadowElevation = if (isSelected) 4.dp else 0.dp,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(40.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = day.toString(),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = when {
+                                                    isSelected -> Color.White
+                                                    isToday -> themePreset.softPillText
+                                                    else -> Slate800
+                                                }
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Spacer(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(40.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Surface(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(50),
+                        color = Slate100
+                    ) {
+                        Text(
+                            text = "Đóng",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Slate600,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ThemePresetBottomSheet(
+    currentPreset: ThemePreset,
+    onSelectPreset: (ThemePreset) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "🎨 Chọn bảng màu Material 3 Expressive",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Slate800
+            )
+
+            ThemePreset.entries.forEach { preset ->
+                val isSelected = preset == currentPreset
+                Surface(
+                    onClick = { onSelectPreset(preset) },
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (isSelected) preset.softPillBg else Slate100.copy(alpha = 0.6f),
+                    border = BorderStroke(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) preset.activeDayColor else Slate200
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(Brush.linearGradient(preset.bannerGradient))
+                            )
+                            Text(
+                                text = "${preset.emoji} ${preset.displayName}",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Slate800
+                            )
+                        }
+
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = "Đang chọn",
+                                tint = preset.activeDayColor,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ImportScheduleBottomSheet(
+    currentMonth: YearMonth,
+    themePreset: ThemePreset,
+    onDismiss: () -> Unit,
+    onImport: (String, YearMonth) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var rawText by remember { mutableStateOf("") }
+    var targetMonth by remember(currentMonth) { mutableStateOf(currentMonth) }
+    val preview = remember(rawText, targetMonth) {
+        ScheduleTextImporter.parse(rawText, targetMonth)
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "📥 Import lịch trình",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Slate800
+                )
+
+                Surface(
+                    onClick = { rawText = ScheduleTextImporter.sampleTemplate },
+                    shape = RoundedCornerShape(50),
+                    color = themePreset.softPillBg,
+                    border = BorderStroke(1.dp, themePreset.softPillBorder)
+                ) {
+                    Text(
+                        text = "📋 Dán mẫu",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = themePreset.softPillText,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+
+            // Month selector for import
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = themePreset.softPillBg,
+                border = BorderStroke(1.dp, themePreset.softPillBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        onClick = { targetMonth = targetMonth.minusMonths(1) },
+                        shape = CircleShape,
+                        color = Color.White,
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronLeft,
+                                contentDescription = "Tháng trước",
+                                tint = themePreset.softPillText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Tháng ${targetMonth.monthValue}, ${targetMonth.year}",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = themePreset.softPillText
+                    )
+
+                    Surface(
+                        onClick = { targetMonth = targetMonth.plusMonths(1) },
+                        shape = CircleShape,
+                        color = Color.White,
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = "Tháng sau",
+                                tint = themePreset.softPillText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Text(
+                text = "Chỉ cần nhập ngày (không cần tháng): \"05 - Tên sự kiện | Ghi chú\", \"14: ...\", \"Ngày 19 ...\", hoặc dòng không có ngày để lưu Sticky Note.",
+                fontSize = 11.sp,
+                color = Slate500,
+                lineHeight = 16.sp
+            )
+
+            OutlinedTextField(
+                value = rawText,
+                onValueChange = { rawText = it },
+                placeholder = {
+                    Text(
+                        text = ScheduleTextImporter.sampleTemplate,
+                        fontSize = 12.sp,
+                        color = Slate400
+                    )
+                },
+                minLines = 6,
+                maxLines = 10,
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = themePreset.activeDayColor,
+                    unfocusedBorderColor = Slate200,
+                    focusedContainerColor = Color.White,
+                    unfocusedContainerColor = Color.White
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            val totalParsed = preview.schedules.size + preview.stickyNotes.size
+            if (rawText.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Slate50,
+                    border = BorderStroke(1.dp, Slate200),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Nhận diện được ${preview.schedules.size} lịch theo ngày • ${preview.stickyNotes.size} ghi chú chưa chốt ngày",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = themePreset.softPillText
+                        )
+                        preview.schedules.take(3).forEach { item ->
+                            Text(
+                                text = "• ${item.day.toString().padStart(2, '0')}/${item.month.toString().padStart(2, '0')} ${item.category.emoji} ${item.title}",
+                                fontSize = 11.sp,
+                                color = Slate600,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (preview.schedules.size > 3) {
+                            Text(
+                                text = "... và ${preview.schedules.size - 3} lịch khác",
+                                fontSize = 11.sp,
+                                color = Slate400
+                            )
+                        }
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        if (totalParsed > 0) {
+                            Brush.horizontalGradient(themePreset.fabGradient)
+                        } else {
+                            Brush.horizontalGradient(listOf(Slate200, Slate200))
+                        }
+                    )
+                    .clickable(enabled = totalParsed > 0) {
+                        onImport(rawText, targetMonth)
+                    }
+                    .padding(vertical = 15.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (totalParsed > 0) {
+                        "Import $totalParsed mục vào Tháng ${targetMonth.monthValue}/${targetMonth.year}"
+                    } else {
+                        "Dán text lịch trình để import"
+                    },
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (totalParsed > 0) Color.White else Slate500
+                )
+            }
+        }
+    }
+}

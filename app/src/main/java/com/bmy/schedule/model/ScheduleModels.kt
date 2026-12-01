@@ -1,0 +1,196 @@
+package com.bmy.schedule.model
+
+import androidx.compose.ui.graphics.Color
+
+enum class ThemePreset(
+    val id: String,
+    val displayName: String,
+    val emoji: String,
+    val bannerGradient: List<Color>,
+    val fabGradient: List<Color>,
+    val activeDayColor: Color,
+    val activeDayShadow: Color,
+    val softPillBg: Color,
+    val softPillText: Color,
+    val softPillBorder: Color
+) {
+    PEACH(
+        id = "peach",
+        displayName = "Dreamy Peach",
+        emoji = "🌸",
+        bannerGradient = listOf(Color(0xFFEC4899), Color(0xFFF43F5E), Color(0xFFFBBF24)),
+        fabGradient = listOf(Color(0xFFEC4899), Color(0xFFF43F5E)),
+        activeDayColor = Color(0xFFEC4899),
+        activeDayShadow = Color(0xFFFBCFE8),
+        softPillBg = Color(0xFFFDF2F8),
+        softPillText = Color(0xFFBE185D),
+        softPillBorder = Color(0xFFFBCFE8)
+    ),
+    BERRY(
+        id = "berry",
+        displayName = "Neon Berry",
+        emoji = "💜",
+        bannerGradient = listOf(Color(0xFF9333EA), Color(0xFFC026D3), Color(0xFFEC4899)),
+        fabGradient = listOf(Color(0xFF9333EA), Color(0xFFC026D3)),
+        activeDayColor = Color(0xFF9333EA),
+        activeDayShadow = Color(0xFFE9D5FF),
+        softPillBg = Color(0xFFFAF5FF),
+        softPillText = Color(0xFF7E22CE),
+        softPillBorder = Color(0xFFE9D5FF)
+    ),
+    MINT(
+        id = "mint",
+        displayName = "Mint Sky",
+        emoji = "🧊",
+        bannerGradient = listOf(Color(0xFF10B981), Color(0xFF14B8A6), Color(0xFF0EA5E9)),
+        fabGradient = listOf(Color(0xFF14B8A6), Color(0xFF0EA5E9)),
+        activeDayColor = Color(0xFF0D9488),
+        activeDayShadow = Color(0xFF99F6E4),
+        softPillBg = Color(0xFFF0FDFA),
+        softPillText = Color(0xFF0F766E),
+        softPillBorder = Color(0xFF99F6E4)
+    ),
+    SUNSET(
+        id = "sunset",
+        displayName = "Golden Sunset",
+        emoji = "🌅",
+        bannerGradient = listOf(Color(0xFFF97316), Color(0xFFF59E0B), Color(0xFFF43F5E)),
+        fabGradient = listOf(Color(0xFFF97316), Color(0xFFF59E0B)),
+        activeDayColor = Color(0xFFF97316),
+        activeDayShadow = Color(0xFFFED7AA),
+        softPillBg = Color(0xFFFFF7ED),
+        softPillText = Color(0xFFC2410C),
+        softPillBorder = Color(0xFFFED7AA)
+    );
+
+    companion object {
+        fun fromId(id: String?): ThemePreset =
+            entries.firstOrNull { it.id == id } ?: PEACH
+    }
+}
+
+enum class ScheduleCategory(
+    val id: String,
+    val label: String,
+    val shortLabel: String,
+    val emoji: String,
+    val isSpecial: Boolean,
+    val barColor: Color,
+    val pillBg: Color,
+    val pillText: Color,
+    val pillBorder: Color
+) {
+    CONCERT(
+        id = "concert",
+        label = "Sự kiện / Fancon",
+        shortLabel = "Sự kiện",
+        emoji = "🎤",
+        isSpecial = true,
+        barColor = Color(0xFFEC4899),
+        pillBg = Color(0xFFFCE7F3),
+        pillText = Color(0xFFBE185D),
+        pillBorder = Color(0xFFFBCFE8)
+    ),
+    BROADCAST(
+        id = "broadcast",
+        label = "Phát sóng",
+        shortLabel = "Phát sóng",
+        emoji = "📺",
+        isSpecial = false,
+        barColor = Color(0xFFA855F7),
+        pillBg = Color(0xFFF3E8FF),
+        pillText = Color(0xFF7E22CE),
+        pillBorder = Color(0xFFE9D5FF)
+    ),
+    FILMING(
+        id = "filming",
+        label = "Quay phim / Show",
+        shortLabel = "Quay phim",
+        emoji = "🎬",
+        isSpecial = false,
+        barColor = Color(0xFFF59E0B),
+        pillBg = Color(0xFFFEF3C7),
+        pillText = Color(0xFFB45309),
+        pillBorder = Color(0xFFFDE68A)
+    ),
+    MAGAZINE(
+        id = "magazine",
+        label = "Tạp chí / Brand",
+        shortLabel = "Tạp chí",
+        emoji = "📸",
+        isSpecial = false,
+        barColor = Color(0xFF0EA5E9),
+        pillBg = Color(0xFFE0F2FE),
+        pillText = Color(0xFF0369A1),
+        pillBorder = Color(0xFFBAE6FD)
+    ),
+    BIRTHDAY(
+        id = "birthday",
+        label = "Kỷ niệm / Sinh nhật",
+        shortLabel = "Kỷ niệm",
+        emoji = "🎂",
+        isSpecial = true,
+        barColor = Color(0xFFF43F5E),
+        pillBg = Color(0xFFFFE4E6),
+        pillText = Color(0xFFBE123C),
+        pillBorder = Color(0xFFFECDD3)
+    ),
+    LIVE(
+        id = "live",
+        label = "Livestream",
+        shortLabel = "Livestream",
+        emoji = "💌",
+        isSpecial = false,
+        barColor = Color(0xFF10B981),
+        pillBg = Color(0xFFD1FAE5),
+        pillText = Color(0xFF047857),
+        pillBorder = Color(0xFFA7F3D0)
+    );
+
+    companion object {
+        fun fromId(id: String?): ScheduleCategory =
+            entries.firstOrNull { it.id == id } ?: BROADCAST
+    }
+}
+
+enum class CalendarIndicatorMode {
+    STICKER_EMOJI,
+    COLOR_DOTS
+}
+
+data class ScheduleItem(
+    val id: Long,
+    val day: Int,
+    val month: Int,
+    val year: Int,
+    val category: ScheduleCategory,
+    val title: String,
+    val time: String,
+    val note: String,
+    val done: Boolean
+)
+
+data class StickyNote(
+    val id: Long,
+    val month: Int,
+    val year: Int,
+    val category: ScheduleCategory,
+    val title: String,
+    val colorIndex: Int
+)
+
+enum class StickyNoteColor(
+    val bgColor: Color,
+    val borderColor: Color,
+    val textColor: Color
+) {
+    AMBER(Color(0xE6FEF3C7), Color(0xFFFDE68A), Color(0xFF78350F)),
+    PINK(Color(0xE6FCE7F3), Color(0xFFFBCFE8), Color(0xFF831843)),
+    EMERALD(Color(0xE6D1FAE5), Color(0xFFA7F3D0), Color(0xFF064E3B)),
+    PURPLE(Color(0xE6F3E8FF), Color(0xFFE9D5FF), Color(0xFF581C87));
+
+    companion object {
+        fun at(index: Int): StickyNoteColor =
+            entries[Math.floorMod(index, entries.size)]
+    }
+}

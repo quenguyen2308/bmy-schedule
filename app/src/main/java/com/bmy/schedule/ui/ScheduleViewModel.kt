@@ -1,0 +1,303 @@
+package com.bmy.schedule.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.bmy.schedule.data.ScheduleRepository
+import com.bmy.schedule.data.ScheduleTextImporter
+import com.bmy.schedule.data.SyncCodec
+import com.bmy.schedule.model.CalendarIndicatorMode
+import com.bmy.schedule.model.ScheduleCategory
+import com.bmy.schedule.model.ScheduleItem
+import com.bmy.schedule.model.StickyNote
+import com.bmy.schedule.model.ThemePreset
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+
+data class CountdownInfo(
+    val badgeText: String,
+    val eventTitle: String
+)
+
+data class ScheduleUiState(
+    val currentMonth: YearMonth = YearMonth.of(2026, 12),
+    val selectedDay: Int = 5,
+    val selectedCategoryFilter: ScheduleCategory? = null,
+    val indicatorMode: CalendarIndicatorMode = CalendarIndicatorMode.STICKER_EMOJI,
+    val themePreset: ThemePreset = ThemePreset.PEACH,
+    val monthSchedules: List<ScheduleItem> = emptyList(),
+    val daySchedules: List<ScheduleItem> = emptyList(),
+    val monthStickyNotes: List<StickyNote> = emptyList(),
+    val specialEventCount: Int = 0,
+    val countdown: CountdownInfo? = null,
+    val isAddSheetOpen: Boolean = false,
+    val editingItem: ScheduleItem? = null,
+    val isThemeSheetOpen: Boolean = false,
+    val isImportSheetOpen: Boolean = false,
+    val isSyncing: Boolean = false
+)
+
+private data class ViewControls(
+    val currentMonth: YearMonth = YearMonth.of(2026, 12),
+    val selectedDay: Int = 5,
+    val selectedCategoryFilter: ScheduleCategory? = null,
+    val indicatorMode: CalendarIndicatorMode = CalendarIndicatorMode.STICKER_EMOJI,
+    val isAddSheetOpen: Boolean = false,
+    val editingItem: ScheduleItem? = null,
+    val isThemeSheetOpen: Boolean = false,
+    val isImportSheetOpen: Boolean = false,
+    val isSyncing: Boolean = false
+)
+
+class ScheduleViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repository = ScheduleRepository(application)
+    private val controls = MutableStateFlow(ViewControls())
+
+    val uiState: StateFlow<ScheduleUiState> = combine(
+        repository.state,
+        controls
+    ) { store, ctrl ->
+        val monthItems = store.schedules.filter { item ->
+            item.year == ctrl.currentMonth.year &&
+                item.month == ctrl.currentMonth.monthValue &&
+                (ctrl.selectedCategoryFilter == null || item.category == ctrl.selectedCategoryFilter)
+        }.sortedWith(compareBy({ it.day }, { it.time }))
+
+        val dayItems = monthItems.filter { it.day == ctrl.selectedDay }
+        val specialCount = monthItems.count { it.category.isSpecial }
+        val stickyNotes = store.stickyNotes.filter { note ->
+            note.year == ctrl.currentMonth.year &&
+                note.month == ctrl.currentMonth.monthValue &&
+                (ctrl.selectedCategoryFilter == null || note.category == ctrl.selectedCategoryFilter)
+        }
+
+        val today = LocalDate.now()
+        val upcoming = store.schedules
+            .asSequence()
+            .filter { !it.done }
+            .mapNotNull { item ->
+                runCatching {
+                    val date = LocalDate.of(item.year, item.month, item.day)
+                    if (!date.isBefore(today)) date to item else null
+                }.getOrNull()
+            }
+            .sortedBy { it.first }
+            .firstOrNull()
+
+        val countdown = upcoming?.let { (date, item) ->
+            val diff = ChronoUnit.DAYS.between(today, date)
+            val prefix = if (diff == 0L) "Hôm nay" else "D-$diff"
+            CountdownInfo(
+                badgeText = prefix,
+                eventTitle = item.title
+            )
+        }
+
+        ScheduleUiState(
+            currentMonth = ctrl.currentMonth,
+            selectedDay = ctrl.selectedDay.coerceIn(1, ctrl.currentMonth.lengthOfMonth()),
+            selectedCategoryFilter = ctrl.selectedCategoryFilter,
+            indicatorMode = ctrl.indicatorMode,
+            themePreset = store.themePreset,
+            monthSchedules = monthItems,
+            daySchedules = dayItems,
+            monthStickyNotes = stickyNotes,
+            specialEventCount = specialCount,
+            countdown = countdown,
+            isAddSheetOpen = ctrl.isAddSheetOpen,
+            editingItem = ctrl.editingItem,
+            isThemeSheetOpen = ctrl.isThemeSheetOpen,
+            isImportSheetOpen = ctrl.isImportSheetOpen,
+            isSyncing = ctrl.isSyncing
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = ScheduleUiState()
+    )
+
+    fun selectDay(day: Int) {
+        controls.update { it.copy(selectedDay = day) }
+    }
+
+    fun changeMonth(deltaMonths: Long) {
+        controls.update { current ->
+            val nextMonth = current.currentMonth.plusMonths(deltaMonths)
+            val clampedDay = current.selectedDay.coerceIn(1, nextMonth.lengthOfMonth())
+            current.copy(currentMonth = nextMonth, selectedDay = clampedDay)
+        }
+    }
+
+    fun selectCategoryFilter(category: ScheduleCategory?) {
+        controls.update { it.copy(selectedCategoryFilter = category) }
+    }
+
+    fun toggleIndicatorMode() {
+        controls.update {
+            val next = if (it.indicatorMode == CalendarIndicatorMode.STICKER_EMOJI) {
+                CalendarIndicatorMode.COLOR_DOTS
+            } else {
+                CalendarIndicatorMode.STICKER_EMOJI
+            }
+            it.copy(indicatorMode = next)
+        }
+    }
+
+    fun setThemePreset(preset: ThemePreset) {
+        repository.setThemePreset(preset)
+        controls.update { it.copy(isThemeSheetOpen = false) }
+    }
+
+    fun openAddSheet(editing: ScheduleItem? = null) {
+        controls.update { it.copy(isAddSheetOpen = true, editingItem = editing) }
+    }
+
+    fun closeAddSheet() {
+        controls.update { it.copy(isAddSheetOpen = false, editingItem = null) }
+    }
+
+    fun openThemeSheet() {
+        controls.update { it.copy(isThemeSheetOpen = true) }
+    }
+
+    fun closeThemeSheet() {
+        controls.update { it.copy(isThemeSheetOpen = false) }
+    }
+
+    fun openImportSheet() {
+        controls.update { it.copy(isImportSheetOpen = true) }
+    }
+
+    fun closeImportSheet() {
+        controls.update { it.copy(isImportSheetOpen = false) }
+    }
+
+    fun silentSync(clipboardText: String? = null) {
+        if (controls.value.isSyncing) return
+        viewModelScope.launch {
+            controls.update { it.copy(isSyncing = true) }
+            runCatching {
+                repository.reloadFromDisk()
+                if (!clipboardText.isNullOrBlank()) {
+                    SyncCodec.decodeSyncPayload(clipboardText)?.let { incoming ->
+                        repository.applySyncState(incoming, replaceExisting = false)
+                    }
+                }
+            }
+            delay(450)
+            controls.update { it.copy(isSyncing = false) }
+        }
+    }
+
+    fun importMonthlyText(rawText: String, targetMonth: YearMonth) {
+        val parsed = ScheduleTextImporter.parse(rawText, targetMonth)
+        if (parsed.schedules.isEmpty() && parsed.stickyNotes.isEmpty()) return
+
+        repository.importBatch(parsed.schedules, parsed.stickyNotes)
+        val firstImportedDay = parsed.schedules.firstOrNull {
+            it.month == targetMonth.monthValue && it.year == targetMonth.year
+        }?.day
+        controls.update {
+            it.copy(
+                currentMonth = targetMonth,
+                selectedDay = firstImportedDay ?: it.selectedDay.coerceIn(1, targetMonth.lengthOfMonth()),
+                isImportSheetOpen = false
+            )
+        }
+    }
+
+    fun saveScheduleOrNote(
+        title: String,
+        selectedDate: LocalDate,
+        isUndated: Boolean,
+        category: ScheduleCategory,
+        note: String
+    ) {
+        val trimmedTitle = title.trim()
+        if (trimmedTitle.isEmpty()) return
+
+        val current = uiState.value
+        val editing = current.editingItem
+
+        if (editing != null) {
+            repository.updateSchedule(
+                editing.copy(
+                    day = selectedDate.dayOfMonth,
+                    month = selectedDate.monthValue,
+                    year = selectedDate.year,
+                    category = category,
+                    title = trimmedTitle,
+                    time = "",
+                    note = note.trim()
+                )
+            )
+            controls.update {
+                it.copy(
+                    currentMonth = YearMonth.of(selectedDate.year, selectedDate.monthValue),
+                    selectedDay = selectedDate.dayOfMonth,
+                    isAddSheetOpen = false,
+                    editingItem = null
+                )
+            }
+            return
+        }
+
+        if (isUndated) {
+            repository.addStickyNote(
+                month = current.currentMonth.monthValue,
+                year = current.currentMonth.year,
+                category = category,
+                title = trimmedTitle
+            )
+            controls.update { it.copy(isAddSheetOpen = false) }
+        } else {
+            repository.addSchedule(
+                day = selectedDate.dayOfMonth,
+                month = selectedDate.monthValue,
+                year = selectedDate.year,
+                category = category,
+                title = trimmedTitle,
+                note = note
+            )
+            controls.update {
+                it.copy(
+                    currentMonth = YearMonth.of(selectedDate.year, selectedDate.monthValue),
+                    selectedDay = selectedDate.dayOfMonth,
+                    isAddSheetOpen = false
+                )
+            }
+        }
+    }
+
+    fun toggleDone(id: Long) {
+        repository.toggleDone(id)
+    }
+
+    fun deleteSchedule(id: Long) {
+        repository.deleteSchedule(id)
+    }
+
+    fun pinStickyNote(noteId: Long) {
+        val current = uiState.value
+        repository.pinStickyNote(
+            noteId = noteId,
+            targetDay = current.selectedDay,
+            targetMonth = current.currentMonth.monthValue,
+            targetYear = current.currentMonth.year
+        )
+    }
+
+    fun deleteStickyNote(noteId: Long) {
+        repository.deleteStickyNote(noteId)
+    }
+}
