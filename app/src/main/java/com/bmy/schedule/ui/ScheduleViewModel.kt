@@ -12,6 +12,7 @@ import com.bmy.schedule.data.LanSyncManager
 import com.bmy.schedule.data.ScheduleRepository
 import com.bmy.schedule.data.ScheduleTextImporter
 import com.bmy.schedule.data.SyncCodec
+import com.bmy.schedule.model.CalendarBgScaleMode
 import com.bmy.schedule.model.CalendarIndicatorMode
 import com.bmy.schedule.model.ScheduleCategory
 import com.bmy.schedule.model.ScheduleItem
@@ -43,6 +44,7 @@ data class ScheduleUiState(
     val themePreset: ThemePreset = ThemePreset.PEACH,
     val calendarBgPath: String? = null,
     val calendarBgAlpha: Float = 0.22f,
+    val calendarBgScaleMode: CalendarBgScaleMode = CalendarBgScaleMode.FILL_HEIGHT,
     val monthSchedules: List<ScheduleItem> = emptyList(),
     val daySchedules: List<ScheduleItem> = emptyList(),
     val monthStickyNotes: List<StickyNote> = emptyList(),
@@ -143,6 +145,7 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
             themePreset = store.themePreset,
             calendarBgPath = store.calendarBgPath,
             calendarBgAlpha = store.calendarBgAlpha,
+            calendarBgScaleMode = store.calendarBgScaleMode,
             monthSchedules = monthItems,
             daySchedules = dayItems,
             monthStickyNotes = stickyNotes,
@@ -208,6 +211,10 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
 
     fun setCalendarBgAlpha(alpha: Float) {
         repository.setCalendarBgAlpha(alpha)
+    }
+
+    fun setCalendarBgScaleMode(mode: CalendarBgScaleMode) {
+        repository.setCalendarBgScaleMode(mode)
     }
 
     fun clearCalendarBackground() {

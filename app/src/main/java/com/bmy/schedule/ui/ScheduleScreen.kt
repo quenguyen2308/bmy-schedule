@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -133,9 +132,7 @@ fun ScheduleApp(viewModel: ScheduleViewModel = viewModel()) {
                             modifier = Modifier.align(Alignment.TopCenter)
                         )
                     },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .statusBarsPadding()
+                    modifier = Modifier.fillMaxSize()
                 ) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -180,6 +177,7 @@ fun ScheduleApp(viewModel: ScheduleViewModel = viewModel()) {
                             themePreset = uiState.themePreset,
                             calendarBgPath = uiState.calendarBgPath,
                             calendarBgAlpha = uiState.calendarBgAlpha,
+                            calendarBgScaleMode = uiState.calendarBgScaleMode,
                             onSelectDay = viewModel::selectDay,
                             onPrevMonth = { viewModel.changeMonth(-1) },
                             onNextMonth = { viewModel.changeMonth(1) },
@@ -252,6 +250,7 @@ fun ScheduleApp(viewModel: ScheduleViewModel = viewModel()) {
                     currentPreset = uiState.themePreset,
                     calendarBgPath = uiState.calendarBgPath,
                     calendarBgAlpha = uiState.calendarBgAlpha,
+                    calendarBgScaleMode = uiState.calendarBgScaleMode,
                     driveAccountEmail = uiState.driveAccountEmail,
                     driveSyncStatus = uiState.driveSyncStatus,
                     onRequestDriveSignIn = viewModel::requestDriveAuthorizeAndSync,
@@ -260,6 +259,7 @@ fun ScheduleApp(viewModel: ScheduleViewModel = viewModel()) {
                     onSelectPreset = viewModel::setThemePreset,
                     onPickCalendarBg = { bgPickerLauncher.launch("image/*") },
                     onChangeCalendarBgAlpha = viewModel::setCalendarBgAlpha,
+                    onChangeCalendarBgScaleMode = viewModel::setCalendarBgScaleMode,
                     onClearCalendarBg = viewModel::clearCalendarBackground,
                     onDismiss = viewModel::closeThemeSheet
                 )

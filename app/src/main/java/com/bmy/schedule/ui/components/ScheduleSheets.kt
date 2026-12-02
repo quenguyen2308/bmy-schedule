@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.bmy.schedule.data.ScheduleTextImporter
+import com.bmy.schedule.model.CalendarBgScaleMode
 import com.bmy.schedule.model.CategoryColorStyle
 import com.bmy.schedule.model.ScheduleCategory
 import com.bmy.schedule.model.ScheduleItem
@@ -405,7 +406,7 @@ private fun ExpressiveCalendarDialog(
     val today = remember { LocalDate.now() }
     val daysInMonth = displayMonth.lengthOfMonth()
     val firstDayOffset = displayMonth.atDay(1).dayOfWeek.value - 1
-    val rows = (firstDayOffset + daysInMonth + 6) / 7
+    val rows = 6
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -586,6 +587,7 @@ fun ThemePresetBottomSheet(
     currentPreset: ThemePreset,
     calendarBgPath: String?,
     calendarBgAlpha: Float,
+    calendarBgScaleMode: CalendarBgScaleMode,
     driveAccountEmail: String?,
     driveSyncStatus: String?,
     onRequestDriveSignIn: () -> Unit,
@@ -594,6 +596,7 @@ fun ThemePresetBottomSheet(
     onSelectPreset: (ThemePreset) -> Unit,
     onPickCalendarBg: () -> Unit,
     onChangeCalendarBgAlpha: (Float) -> Unit,
+    onChangeCalendarBgScaleMode: (CalendarBgScaleMode) -> Unit,
     onClearCalendarBg: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -678,7 +681,7 @@ fun ThemePresetBottomSheet(
                 color = Slate800
             )
             Text(
-                text = "Hỗ trợ ảnh PNG đã xoá nền hoặc ảnh JPG. Ảnh sẽ tự động căn vừa chiều cao lịch.",
+                text = "Hỗ trợ ảnh PNG đã xoá nền hoặc ảnh JPG. Có thể tuỳ chỉnh cách căn ảnh và độ đậm bên dưới.",
                 fontSize = 11.sp,
                 color = Slate500,
                 lineHeight = 16.sp
@@ -746,6 +749,49 @@ fun ThemePresetBottomSheet(
             }
 
             if (calendarBgPath != null) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Kiểu căn ảnh nền",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Slate500
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CalendarBgScaleMode.entries.forEach { mode ->
+                            val isSelected = mode == calendarBgScaleMode
+                            Surface(
+                                onClick = { onChangeCalendarBgScaleMode(mode) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) currentPreset.softPillBg else Slate50,
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) currentPreset.activeDayColor else Slate200
+                                ),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = mode.label,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        color = if (isSelected) currentPreset.softPillText else Slate600,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

@@ -1,6 +1,7 @@
 package com.bmy.schedule.data
 
 import android.content.Context
+import com.bmy.schedule.model.CalendarBgScaleMode
 import com.bmy.schedule.model.ScheduleCategory
 import com.bmy.schedule.model.ScheduleItem
 import com.bmy.schedule.model.StickyNote
@@ -20,6 +21,7 @@ data class ScheduleStoreState(
     val themePreset: ThemePreset = ThemePreset.PEACH,
     val calendarBgPath: String? = null,
     val calendarBgAlpha: Float = 0.22f,
+    val calendarBgScaleMode: CalendarBgScaleMode = CalendarBgScaleMode.FILL_HEIGHT,
     val deletedScheduleIds: Set<Long> = emptySet(),
     val deletedNoteIds: Set<Long> = emptySet(),
     val deletedCategoryIds: Set<String> = emptySet()
@@ -64,11 +66,22 @@ class ScheduleRepository(private val storageFile: File) {
         persist()
     }
 
+    fun setCalendarBgScaleMode(mode: CalendarBgScaleMode) {
+        _state.update { it.copy(calendarBgScaleMode = mode) }
+        persist()
+    }
+
     fun clearCalendarBackground() {
         runCatching {
             _state.value.calendarBgPath?.let { File(it).delete() }
         }
-        _state.update { it.copy(calendarBgPath = null, calendarBgAlpha = 0.22f) }
+        _state.update {
+            it.copy(
+                calendarBgPath = null,
+                calendarBgAlpha = 0.22f,
+                calendarBgScaleMode = CalendarBgScaleMode.FILL_HEIGHT
+            )
+        }
         persist()
     }
 
@@ -402,6 +415,7 @@ class ScheduleRepository(private val storageFile: File) {
                 root.put("calendarBgPath", state.calendarBgPath)
             }
             root.put("calendarBgAlpha", state.calendarBgAlpha.toDouble())
+            root.put("calendarBgScaleMode", state.calendarBgScaleMode.id)
 
             val catsArr = JSONArray()
             state.categories.forEach { cat ->
@@ -534,6 +548,7 @@ class ScheduleRepository(private val storageFile: File) {
                 it.isNotBlank() && File(it).exists()
             }
             val rawBgAlpha = root.optDouble("calendarBgAlpha", 0.22).toFloat().coerceIn(0.08f, 0.50f)
+            val rawBgScaleMode = CalendarBgScaleMode.fromId(root.optString("calendarBgScaleMode", ""))
 
             val deletedSchedules = mutableSetOf<Long>()
             val deletedSchedulesArr = root.optJSONArray("deletedScheduleIds")
@@ -566,6 +581,7 @@ class ScheduleRepository(private val storageFile: File) {
                 themePreset = preset,
                 calendarBgPath = rawBgPath,
                 calendarBgAlpha = rawBgAlpha,
+                calendarBgScaleMode = rawBgScaleMode,
                 deletedScheduleIds = deletedSchedules,
                 deletedNoteIds = deletedNotes,
                 deletedCategoryIds = deletedCats

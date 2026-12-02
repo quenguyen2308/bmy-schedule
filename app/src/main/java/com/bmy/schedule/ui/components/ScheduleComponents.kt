@@ -81,6 +81,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bmy.schedule.model.CalendarBgScaleMode
 import com.bmy.schedule.model.CalendarIndicatorMode
 import com.bmy.schedule.model.ScheduleCategory
 import com.bmy.schedule.model.ScheduleItem
@@ -337,7 +338,10 @@ fun MonthlyCountdownBanner(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color.White,
-                    maxLines = 1
+                    maxLines = 1,
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                    modifier = Modifier.width(164.dp)
                 )
                 BannerArrowButton(
                     icon = Icons.Rounded.ChevronRight,
@@ -431,6 +435,7 @@ fun MonthlyCalendarCard(
     themePreset: ThemePreset,
     calendarBgPath: String?,
     calendarBgAlpha: Float,
+    calendarBgScaleMode: CalendarBgScaleMode,
     onSelectDay: (Int) -> Unit,
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
@@ -477,10 +482,16 @@ fun MonthlyCalendarCard(
                 .height(IntrinsicSize.Min)
         ) {
             if (watermarkBitmap != null) {
+                val resolvedContentScale = when (calendarBgScaleMode) {
+                    CalendarBgScaleMode.FILL_HEIGHT -> ContentScale.FillHeight
+                    CalendarBgScaleMode.FILL_WIDTH -> ContentScale.FillWidth
+                    CalendarBgScaleMode.FIT -> ContentScale.Fit
+                    CalendarBgScaleMode.CROP -> ContentScale.Crop
+                }
                 Image(
                     bitmap = watermarkBitmap,
                     contentDescription = null,
-                    contentScale = ContentScale.FillHeight,
+                    contentScale = resolvedContentScale,
                     alignment = Alignment.Center,
                     alpha = calendarBgAlpha,
                     modifier = Modifier.matchParentSize()
@@ -586,7 +597,7 @@ fun MonthlyCalendarCard(
             ) { monthState ->
                 val daysInMonth = monthState.lengthOfMonth()
                 val firstDayOffset = monthState.atDay(1).dayOfWeek.value - 1
-                val rows = (firstDayOffset + daysInMonth + 6) / 7
+                val rows = 6
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (row in 0 until rows) {

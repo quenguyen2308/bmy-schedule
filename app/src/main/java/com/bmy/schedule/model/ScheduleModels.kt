@@ -184,6 +184,21 @@ enum class CalendarIndicatorMode {
     COLOR_DOTS
 }
 
+enum class CalendarBgScaleMode(
+    val id: String,
+    val label: String
+) {
+    FILL_HEIGHT("fill_height", "Theo dọc"),
+    FILL_WIDTH("fill_width", "Theo ngang"),
+    FIT("fit", "Vừa khung"),
+    CROP("crop", "Lấp đầy");
+
+    companion object {
+        fun fromId(id: String?): CalendarBgScaleMode =
+            entries.firstOrNull { it.id == id } ?: FILL_HEIGHT
+    }
+}
+
 data class ScheduleItem(
     val id: Long,
     val day: Int,
